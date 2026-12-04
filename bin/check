@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Format check + tests. Run before every commit; CI should run exactly this.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+echo "== rubyfmt"
+rubyfmt --check . bin/console bin/db bin/parens bin/test
+
+echo "== parentheses"
+bin/parens
+
+echo "== tests"
+bin/test

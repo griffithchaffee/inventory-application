@@ -1,0 +1,34 @@
+# frozen_string_literal: true
+
+module Application
+  # The Rack application. Routes live in app/routes/*.rb, which reopen this
+  # class; config.ru freezes it.
+  class Router < Roda
+    SECURITY_HEADERS = {
+      "content-type" => "text/html; charset=utf-8",
+      "x-content-type-options" => "nosniff",
+      "x-frame-options" => "DENY",
+      "referrer-policy" => "strict-origin-when-cross-origin",
+      "content-security-policy" => "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
+    }.freeze
+
+    NOT_FOUND_TYPE = "text/plain; charset=utf-8"
+    NOT_FOUND_BODY = "Not Found"
+
+    plugin(:response_time, logger: Application.logger)
+    plugin(:default_headers, SECURITY_HEADERS)
+    plugin(:all_verbs)
+    plugin(:halt)
+    plugin(:build_branches)
+    plugin(:action_dispatch, actions_module: -> { Actions }, controllers_module: -> { Controllers })
+
+    plugin(:not_found) do
+      response["content-type"] = NOT_FOUND_TYPE
+      NOT_FOUND_BODY
+    end
+
+    route do |r|
+      r.hash_branches
+    end
+  end
+end

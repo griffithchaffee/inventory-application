@@ -1,0 +1,96 @@
+# Architecture
+
+## Boot sequence
+
+`config/boot.rb` is the only file that boots the app. `config.ru`, `bin/console`, `bin/db`
+and `test/test_helper.rb` require it; nothing else does.
+
+1. `require "bundler/setup"`, then `lib/application.rb` (which `require_relative`s
+   `lib/application/{version,environment,paths,database}.rb`).
+2. `Bundler.require(:default, APP_ENV)` — loads gems for the current group.
+3. `Application.boot!` (idempotent; returns `Application`):
+   1. `load_dotenv` — skipped in production. Loads `Application.dotenv_files`, highest
+      precedence first (dotenv never overwrites an already-set variable):
+      `.env.<env>.local`, `.env.local` (not in test), `.env.<env>`, `.env`.
+   2. Require `lib/ruby/**/*.rb` (core extensions), then `lib/roda/plugins/**/*.rb`, sorted.
+   3. Require the ActiveSupport pieces in `ACTIVE_SUPPORT_EXTENSIONS` (not all of AS), then ActiveRecord.
+   4. `configure` — fills `Application.config` (an `ActiveSupport::OrderedOptions`).
+   5. `database.connect!` — ActiveRecord connects using `config/database.yml` (+ `DATABASE_URL`).
+   6. `setup_loader` — Zeitwerk: each `app/<layer>/` (controllers, actions, models, queries,
+      services) is pushed as a root for `Application::<Layer>`. Reloading is enabled in
+      development; eager load in test and production.
+   7. Require `app/router.rb`, then every `app/routes/**/*.rb` (sorted).
+4. `config.ru` freezes `Application::Router` and runs `Router.app`.
+
+Because the router is frozen, code changes need a process restart; `bin/dev` does this with `rerun`.
+
+## Process-wide state
+
+All of it hangs off `Application` accessors (memoized): `root`, `env`, `config`, `paths`,
+`logger`, `version`, `database`, `loader`. No globals.
+
+- `Application.env` — `Environment`, a closed list (`test development production`); unknown
+  `APP_ENV` raises at boot.
+- `Application.paths` — `Paths`: every top-level dir plus every dir directly under `app/` becomes
+  a method (`paths.config`, `paths.routes`, `paths.models`). Names must be unique across both
+  levels. Built once on first access.
+- `Application.logger` — stdout (null device in test), `LOG_LEVEL` (default `info`), progname `inventory`.
+
+## HTTP
+
+`app/router.rb` loads these plugins:
+
+| Plugin | Source | Purpose |
+|---|---|---|
+| `response_time` | `lib/roda/plugins` | middleware: `x-request-id` + one log line per request |
+| `default_headers` | Roda | security headers, default `text/html` content type |
+| `all_verbs`, `halt` | Roda | `r.patch`/`r.delete`, `r.halt` |
+| `build_branches` | `lib/roda/plugins` | `build_branch("/a/b")` → nested `hash_branch` |
+| `action_dispatch` | `lib/roda/plugins` | `r.set_controller_class`, `r.set_action_class`, `r.action_instance`, `r.build_rest_actions` |
+| `not_found` | Roda | plain-text 404 |
+
+Available but **not yet wired**: `mime_type_to_format_type` (extension/Accept negotiation, 406).
+It needs `format_class:`/`view_class:` factories, to be built when HTML/JSON views are introduced. Sessions,
+CSRF (`route_csrf`) and an `error_handler` are also not wired; `config.session_secret` is already
+computed (required via `SESSION_SECRET` in production).
+
+### Route → controller → action
+
+```ruby
+# app/routes/health.rb
+module Application
+  class Router
+    build_branch("/health") do |r|
+      r.is do
+        r.get do
+          r.set_controller_class(Controllers::HealthController)
+          r.set_action_class(Actions::Health::ShowAction)
+          r.action_instance.render
+        end
+      end
+    end
+  end
+end
+```
+
+For resources, `r.build_rest_actions(namespace: "Items", only: %w[index show])` generates
+index/new/show/edit/create/update/destroy routes, resolving `Controllers::ItemsController` and
+`Actions::Items::<Name>Action`, and sets `r.route_params["id"]`.
+
+`Actions::AbstractAction#render` returns the body. Helpers: `render_json(payload, status:)`,
+delegated `response`, `route_params`, `controller_instance`.
+
+## Database
+
+`Application::Database` reads `config/database.yml` (ERB, then YAML with aliases; the `default`
+key is dropped). `DATABASE_URL` is merged into the current env's block only; it is required in
+production. `bin/db` wraps `ActiveRecord::Tasks::DatabaseTasks` (configured by
+`Database#configure_tasks!`). In test, `bin/db migrate` loads `db/schema.rb` instead of running
+migrations, and the test helper loads the schema automatically when it is behind.
+
+## Tests
+
+`bin/test` sets `APP_ENV=test`, requires `test/test_helper.rb` (SimpleCov → boot → freeze router →
+`TestDatabase.prepare!`) and every `*_test.rb` under the given paths. Each test runs in a
+transaction that is rolled back (`TestCase#run`). SimpleCov writes to `test/coverage/`
+(`coverage_dir` in the test helper); everything test-related lives under `test/`.

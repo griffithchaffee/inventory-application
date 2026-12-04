@@ -1,0 +1,18 @@
+# 0002: Layered dotenv files
+
+Status: accepted (2026-12-04)
+
+## Context
+A single gitignored `.env` gives no shared defaults. We want committed, non-secret defaults
+per environment plus private per-machine overrides.
+
+## Decision
+Outside production, `Application.boot!` calls `Dotenv.load` with (highest precedence first):
+`.env.<env>.local`, `.env.local`, `.env.<env>`, `.env`. Missing files are skipped. dotenv never
+overwrites a variable that is already set, so real ENV beats every file. `.env.local` is skipped in
+test so developer overrides cannot change test results. `.env` and `.env.<env>` are committed;
+`*.local` files are gitignored. Production reads only real ENV.
+
+## Consequences
+- Never put secrets in `.env` or `.env.<env>`.
+- `.env` doubles as the list of recognized variables (commented).

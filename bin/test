@@ -1,0 +1,29 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Usage:
+#   bin/test                                   # every test/**/*_test.rb
+#   bin/test test/requests/health_test.rb      # one file (or directory)
+#   bin/test test/lib -n /slugify/             # minitest options after the paths
+ENV["APP_ENV"] = "test"
+root = File.expand_path("..", __dir__)
+
+paths = []
+paths << ARGV.shift while ARGV.first && !ARGV.first.start_with?("-")
+paths = ["test"] if paths.empty?
+
+files = paths.flat_map do |path|
+  full = File.expand_path(path, root)
+  if File.directory?(full)
+    Dir.glob(File.join(full, "**", "*_test.rb"))
+  elsif File.file?(full)
+    [full]
+  else
+    abort("bin/test: no such test file or directory: #{path}")
+  end
+end
+
+$LOAD_PATH.unshift(File.join(root, "test"))
+require("test_helper")
+
+files.sort.each { |file| require(file) }

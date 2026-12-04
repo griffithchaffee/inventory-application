@@ -1,14 +1,13 @@
 # frozen_string_literal: true
 
-require "logger"
-require "pathname"
-require "securerandom"
+require("logger")
+require("pathname")
+require("securerandom")
 
-require_relative "application/version"
-require_relative "application/environment"
-require_relative "application/paths"
-require_relative "application/database"
-require_relative "application/gems/active_support"
+require_relative("application/version")
+require_relative("application/environment")
+require_relative("application/paths")
+require_relative("application/database")
 
 # Root namespace for every app constant. Holds process-wide state behind
 # accessors; there are no global variables.
@@ -28,7 +27,10 @@ module Application
   module Services
   end
 
+  NAME = "inventory"
+
   ACTIVE_SUPPORT_EXTENSIONS = %w[
+    active_support
     active_support/concern
     active_support/ordered_options
     active_support/core_ext/module/delegation
@@ -41,33 +43,47 @@ module Application
   ZEITWERK_LAYERS = %w[controllers actions models queries services].freeze
 
   class << self
-    def root = @root ||= Pathname.new(File.expand_path("..", __dir__))
+    def root
+      @root ||= Pathname.new(File.expand_path("..", __dir__))
+    end
 
-    def env = @env ||= Environment.new(name: ENV.fetch("APP_ENV", "development"))
+    def env
+      @env ||= Environment.new(name: ENV.fetch("APP_ENV", "development"))
+    end
 
-    def config = @config ||= ActiveSupport::OrderedOptions.new
+    def config
+      @config ||= ActiveSupport::OrderedOptions.new
+    end
 
-    def paths = @paths ||= Paths.new(root: root)
+    def paths
+      @paths ||= Paths.new(root: root)
+    end
 
     def logger
       @logger ||= Logger.new(
         env.test? ? File::NULL : $stdout,
         level: ENV.fetch("LOG_LEVEL", "info"),
-        progname: "allured"
+        progname: NAME
       )
     end
 
-    def cache = @cache ||= Services::LocalCache.new(max_size: config.fetch(:local_cache_max_size))
+    def version
+      @version ||= Version.new(path: paths.config.join("version.yml"))
+    end
 
-    def version = @version ||= Version.load(path: paths.config.join("version.yml"))
+    def database
+      @database ||= Database.new(env: env, path: paths.config.join("database.yml"))
+    end
 
-    def database = @database ||= Database.new(env: env, path: paths.config.join("database.yml"))
+    def loader
+      @loader ||= Zeitwerk::Loader.new
+    end
 
-    def loader = @loader ||= Zeitwerk::Loader.new
+    def booted?
+      @booted == true
+    end
 
-    def booted? = @booted == true
-
-    # Steps 2-9 of the boot sequence (docs/architecture.md). Idempotent.
+    # The boot sequence (docs/architecture.md). Idempotent.
     def boot!
       return self if booted?
 
@@ -91,18 +107,27 @@ module Application
       self
     end
 
+    # Highest precedence first; dotenv never overwrites a variable that is
+    # already set, so real ENV beats every file. .env.local is skipped in test
+    # so a developer's overrides cannot change test results.
+    def dotenv_files
+      files = [".env.#{env}.local"]
+      files << ".env.local" unless env.test?
+      files.push(".env.#{env}", ".env")
+      files.map { |file| root.join(file).to_s }
+    end
+
     private
 
     def load_dotenv
       return if env.production?
 
-      Dotenv.load(root.join(".env").to_s)
+      Dotenv.load(*dotenv_files)
     end
 
     def configure
       config.cache_templates = !env.development?
       config.cache_views = env.production? || ENV.fetch("CACHE_VIEWS", "0") == "1"
-      config.local_cache_max_size = Integer(ENV.fetch("LOCAL_CACHE_MAX_SIZE", "1000"))
       config.session_secret = env.production? ? ENV.fetch("SESSION_SECRET") : ENV.fetch("SESSION_SECRET") {
         SecureRandom.hex(64)
       }

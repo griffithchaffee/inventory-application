@@ -4,50 +4,102 @@ Primary context for LLM agents. Read this first; open `docs/` only when the task
 
 ## Project
 
-Status: skeleton only. No domain models yet. Update the "Domain" section below as features land.
+Inventory application. Status: skeleton only — boots, serves `GET /health`, no domain models yet.
+Update the "Domain" section below as features land.
 
 ## Stack
 
 | Layer | Choice |
 |---|---|
 | Language | Ruby 4.0.5 (`.ruby-version`) |
-| Web | Roda 3.x on Rack 3, served by Puma 8 |
+| Web | Roda 3.x on Rack 3, served by Puma 8 (`config/puma.rb`) |
 | HTTP layer | Rails-style: route file per controller → one Action class per route |
-| Config | dotenv, per-environment files (`.env.<env>`, `.env.local`) |
-| Autoload | Zeitwerk, rooted at `app/` → `Application::` |
-| Tests | Minitest 6 + Rack::Test, transactional per test |
+| Database | PostgreSQL via ActiveRecord 8.1 (no Rails); `config/database.yml` + `DATABASE_URL` |
+| Config | dotenv, layered files: `.env.<env>.local` > `.env.local` > `.env.<env>` > `.env` (real ENV wins over all) |
+| Autoload | Zeitwerk for `app/<layer>/` only → `Application::<Layer>::` (see Layout) |
+| Tests | Minitest 6 + Rack::Test, transactional per test, SimpleCov |
+| Format | rubyfmt (not standardrb/rubocop) |
 
 ## Commands
 
 ```sh
+bin/setup                         # bundle + create/migrate dev and test databases (idempotent)
+bin/dev                           # puma on :9292 under rerun (restarts on app/lib/config changes)
+bin/console                       # IRB with the app booted (APP_ENV selects env)
+bin/test                          # all tests; bin/test test/lib -n /slugify/ for a subset
+bin/check                         # rubyfmt --check + bin/parens + tests: run before every commit
+bin/parens [--fix] [FILE...]      # report (or add) missing parentheses on calls with arguments
+bin/db create|drop|migrate|rollback [N]|seed|reset|status|prepare|new_migration NAME
+rubyfmt -i <file/directory>       # format; `.` skips extensionless bin/ scripts, pass them explicitly
 ```
+
+`APP_ENV` (`development` default, `test`, `production`) selects the environment — not `RACK_ENV`.
 
 ## Request flow
 
 ```
+config.ru → config/boot.rb → Application.boot! → Application::Router (frozen)
+  ResponseTime middleware (x-request-id, one log line per request)
+  → route block: r.hash_branches
+  → app/routes/<name>.rb: build_branch("/<name>") { |r| ... }
+  → r.set_controller_class(Controllers::XController); r.set_action_class(Actions::X::ShowAction)
+  → r.action_instance.render   # return value is the response body
 ```
 
 ## Layout (path ⇄ constant is 1:1)
 
 ```
+app/router.rb                      Application::Router < Roda (required, not autoloaded)
+app/routes/<name>.rb               reopen Router; one file per controller (required at boot, sorted)
+app/controllers/<name>_controller.rb   Application::Controllers::<Name>Controller < AbstractController
+app/actions/<name>/<verb>_action.rb    Application::Actions::<Name>::<Verb>Action < AbstractAction
+app/models/<model>.rb              Application::Models::<Model>
+app/queries/<model>_query.rb       Application::Queries::<Model>Query
+app/services/<thing>.rb            Application::Services::<Thing>
+lib/application.rb                 boot, config, logger, accessors (Application.env/.paths/.database/...)
+lib/application/*.rb               Version, Environment, Paths, Database (required, not autoloaded)
+lib/roda/plugins/*.rb              local Roda plugins (action_dispatch, build_branches, mime_type_to_format_type, response_time)
+lib/ruby/*.rb                      core extensions (Hash#dig!/#fetch!, String#slugify)
+config/version.yml                 app version (Application.version)
+db/migrate/, db/schema.rb          migrations; schema is dumped by bin/db migrate, loaded in test
+test/<mirror of source path>_test.rb, test/support/  TestCase, RequestTestCase, TestDatabase
+test/coverage/                     SimpleCov output (gitignored)
+docs/                              architecture.md, conventions.md, decisions/, new_project_prompt.md
 ```
 
 ## Rules (follow strictly)
 
-- **DRY**: shared behavior goes in the nearest Base/controller class or a helper module.
-   Search for an existing helper before writing one.
-- **Zeitwerk**: one constant per file, named for its path. No `require` for anything in `app/`.
-   Every controller needs its `app/controllers/<ctrl>.rb` class file (actions nest inside it).
-   Inside `module Application`, reference siblings unqualified (`Services::X`, `Models::User`).
-   `test/zeitwerk_test.rb` enforces this.
-- **Functional changes ship with tests** create or update a test file to cover new methods
-- **Style**: `# frozen_string_literal: true` on every Ruby file;
-  Formatting is done with rubyfmt. Run `rubyfmt -i <file/directory>` to format files
-  Do not use single line definitions for ruby methods
-  class method definitions should go at the bottom of a file and should live in a `class << self` block when possible
-- Use setter and getter methods when available instead of defining instance variables
+- **Top level stays minimal**: a new top-level directory only for a genuinely new domain. Tooling output
+  and support files live under the directory they belong to (test coverage, fixtures, test tmp files →
+  `test/`). Configure tools to write there instead of accepting their root-level defaults.
 
-
+- **DRY**: shared behavior goes in the nearest Abstract*/controller class or a helper module.
+  Search for an existing helper before writing one.
+- **Zeitwerk**: one constant per file, named for its path. No `require` for anything in `app/<layer>/`.
+  Each `app/<layer>/` dir is a root for `Application::<Layer>` — the layer name is NOT repeated in the path
+  (`app/models/user.rb` → `Application::Models::User`). Every controller needs its
+  `app/controllers/<name>_controller.rb` file; its actions live in `app/actions/<name>/`.
+  Inside `module Application`, reference siblings unqualified (`Services::X`, `Models::User`).
+  `test/zeitwerk_test.rb` enforces this.
+- **Functional changes ship with tests**: create or update a test file to cover new methods.
+  Test classes live in `module Application` and inherit `TestCase` (or `RequestTestCase` for HTTP).
+  Minitest 6 has no `#stub`: use `with_singleton_method`, `with_env`, `with_config` from `TestCase`.
+- **Style**: `# frozen_string_literal: true` on every Ruby file (including `bin/` Ruby scripts).
+  Format with rubyfmt: `rubyfmt -i <file/directory>`; its output is final (don't hand-undo it).
+  `lib/application/version.rb` is the reference file for style.
+  - Parentheses around every method call that has arguments: `attr_accessor(:a)`, `require("x")`,
+    `gem("pg")`, `group(:test) do`, `list.each(&block)`. No parentheses when there are no arguments
+    (`load!`, `private`, `super`). Only exception: one-line `raise X, "msg"` (rubyfmt strips the
+    parens; multi-line `raise(` keeps them). Keywords (`return`, `yield`, `defined?`) are not method calls.
+    `bin/parens` enforces this (rubyfmt does not); `bin/parens --fix` repairs it.
+  - No single-line/endless method definitions (`def x = ...`); always `def`/`end`.
+  - Class methods go at the bottom of the class/module in a `class << self` block (not `def self.x`).
+  - Use setters/getters instead of instance variables: `attr_*` + `self.x = x` in `initialize`.
+    Writers are `private` unless mutation is part of the public API. Raw `@x` only for
+    memoization (`@x ||= ...`) or where no accessor can exist (Roda request/plugin internals).
+  - Multi-line `raise(\n  ErrorClass,\n  "#{self.class}: message"\n)` for long messages; error
+    messages name the class and list valid options.
+  - Keyword arguments for constructors (`new(path:)`, `new(request:)`).
 
 ## Keeping context current (mandatory)
 
@@ -56,7 +108,7 @@ When you learn or decide something future sessions need, update docs in the same
 - Structural/boot/design change → `docs/architecture.md`.
 - New pattern or naming convention → `docs/conventions.md`.
 - Significant choice with trade-offs → new `docs/decisions/NNNN-title.md`.
-- Domain concept (users, matches, messages…) → "Domain" below.
+- Domain concept (items, locations, stock…) → "Domain" below.
 - Lesson useful for bootstrapping *other* projects → `docs/new_project_prompt.md`.
 
 ## Domain
@@ -65,3 +117,6 @@ _None yet._ Add one line per model/concept: `Models::X` — purpose, key relatio
 
 ## Local environment notes
 
+- Postgres runs locally on `localhost:5432`, user `postgres`, empty password (the `database.yml` defaults).
+  Databases: `inventory_development`, `inventory_test`.
+- Ruby is installed at `~/.rubies/ruby-4.0.5`; `rubyfmt` at `~/.local/bin/rubyfmt` (0.14).

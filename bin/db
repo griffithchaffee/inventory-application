@@ -1,0 +1,133 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Usage: bin/db create|drop|migrate|rollback [STEPS]|seed|reset|status|prepare|new_migration NAME
+# APP_ENV selects the database (default development). In the test environment
+# `migrate` loads db/schema.rb instead of running migrations.
+require_relative("../config/boot")
+
+module Application
+  # CLI wrapper around ActiveRecord::Tasks::DatabaseTasks. Output here is the
+  # tool's user interface, so it goes to stdout.
+  class DatabaseCli
+    COMMANDS = %w[create drop migrate rollback seed reset status prepare new_migration].freeze
+    MIGRATION_NAME = /\A[a-z][a-z0-9_]*\z/
+
+    attr_reader(:command, :arguments)
+
+    def initialize(argv:)
+      self.command = argv.first
+      self.arguments = argv.drop(1)
+    end
+
+    def call
+      unless COMMANDS.include?(command)
+        abort("bin/db: unknown command #{command.inspect}; expected one of #{COMMANDS.join(", ")}")
+      end
+
+      Application.database.configure_tasks!
+      public_send(command)
+    end
+
+    def create
+      tasks.create(db_config)
+    end
+
+    def drop
+      abort("bin/db: refusing to drop the production database") if Application.env.production?
+      tasks.drop(db_config)
+    end
+
+    def migrate
+      return load_schema if Application.env.test?
+
+      migration_context.migrate
+      dump_schema
+    end
+
+    def rollback
+      if Application.env.test?
+        abort("bin/db: rollback is not available in test; edit the migration and run `bin/db reset`")
+      end
+
+      migration_context.rollback(Integer(arguments.first || "1"))
+      dump_schema
+    end
+
+    def seed
+      seeds = Application.paths.db.join("seeds.rb")
+      load(seeds.to_s) if seeds.file?
+    end
+
+    def reset
+      drop
+      create
+      load_schema
+      seed unless Application.env.test?
+    end
+
+    def status
+      $stdout.puts(format("%-8s %-16s %s", "Status", "Migration ID", "Name"))
+      migration_context.migrations_status.each do |state, version, name|
+        $stdout.puts(format("%-8s %-16s %s", state, version, name))
+      end
+    end
+
+    # Creates the database if missing and loads the schema when it is behind.
+    def prepare
+      create unless database_exists?
+      load_schema if Application.database.needs_migration?
+    end
+
+    def new_migration
+      name = arguments.first.to_s
+      abort("bin/db: usage: bin/db new_migration create_widgets") unless name.match?(MIGRATION_NAME)
+
+      path = Application.database.migrations_path.join("#{Time.now.utc.strftime("%Y%m%d%H%M%S")}_#{name}.rb")
+      File.write(
+        path,
+        <<~RUBY
+          # frozen_string_literal: true
+
+          class #{name.camelize} < ActiveRecord::Migration[#{ActiveRecord::Migration.current_version}]
+            def change
+            end
+          end
+        RUBY
+      )
+      $stdout.puts("created #{path.relative_path_from(Application.root)}")
+    end
+
+    private
+
+    attr_writer(:command, :arguments)
+
+    def tasks
+      ActiveRecord::Tasks::DatabaseTasks
+    end
+
+    def db_config
+      Application.database.db_config
+    end
+
+    def migration_context
+      ActiveRecord::Base.connection_pool.migration_context
+    end
+
+    def dump_schema
+      tasks.dump_schema(db_config, :ruby)
+    end
+
+    def load_schema
+      Application.database.load_schema!
+    end
+
+    def database_exists?
+      ActiveRecord::Base.connection_pool.with_connection(&:active?)
+    rescue ActiveRecord::NoDatabaseError
+      false
+    end
+  end
+end
+
+Application::DatabaseCli.new(argv: ARGV).call

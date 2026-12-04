@@ -1,18 +1,18 @@
 # frozen_string_literal: true
 
-require "erb"
-require "yaml"
+require("erb")
+require("yaml")
 
 module Application
   # Reads config/database.yml (ERB + YAML) and connects ActiveRecord.
   # DATABASE_URL, when set, takes precedence over the file's settings.
   # Production requires DATABASE_URL.
   class Database
-    attr_reader :env, :path
+    attr_reader(:env, :path)
 
     def initialize(env:, path:)
-      @env = env
-      @path = path
+      self.env = env
+      self.path = path
     end
 
     def configurations
@@ -40,7 +40,13 @@ module Application
       ActiveRecord::Base.establish_connection(env.to_sym)
     end
 
-    def migrations_path = Application.paths.db.join("migrate")
+    def migrations_path
+      Application.paths.db.join("migrate")
+    end
+
+    def schema_path
+      Application.paths.db.join("schema.rb")
+    end
 
     # Points ActiveRecord::Tasks::DatabaseTasks (used by bin/db and the test
     # helper) at this app instead of Rails.
@@ -55,14 +61,18 @@ module Application
       tasks
     end
 
-    def db_config = ActiveRecord::Base.configurations.configs_for(env_name: env.to_s, name: "primary")
+    def db_config
+      ActiveRecord::Base.configurations.configs_for(env_name: env.to_s, name: "primary")
+    end
 
     def load_schema!
-      configure_tasks!.load_schema(db_config, :ruby)
+      configure_tasks!.load_schema(db_config, :ruby, schema_path.to_s)
       ActiveRecord::Base.establish_connection(env.to_sym)
     end
 
-    def needs_migration? = ActiveRecord::Base.connection_pool.migration_context.needs_migration?
+    def needs_migration?
+      ActiveRecord::Base.connection_pool.migration_context.needs_migration?
+    end
 
     # True when the database answers `SELECT 1`.
     def available?
@@ -73,6 +83,8 @@ module Application
     end
 
     private
+
+    attr_writer(:env, :path)
 
     def database_url
       env.production? ? ENV.fetch("DATABASE_URL") : ENV["DATABASE_URL"].presence

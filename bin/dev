@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Puma under a file watcher. The router is frozen, so code changes restart
+# the process.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+exec bundle exec rerun --background --dir app,lib,config --pattern '**/*.{rb,yml,ru}' -- \
+  bundle exec puma -C config/puma.rb

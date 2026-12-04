@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Idempotent: install gems, prepare development and test databases.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+echo "== bundle"
+bundle check >/dev/null 2>&1 || bundle install
+
+echo "== development database"
+APP_ENV=development bin/db create
+APP_ENV=development bin/db migrate
+APP_ENV=development bin/db seed
+
+echo "== test database"
+APP_ENV=test bin/db create
+APP_ENV=test bin/db migrate

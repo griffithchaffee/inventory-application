@@ -1,0 +1,25 @@
+# Bundler
+/.bundle/
+/vendor/bundle
+
+# Local env overrides and secrets (committed: .env, .env.<env>)
+.env.local
+.env.*.local
+
+# Runtime and test output
+/test/coverage/
+/log/*
+!/log/.keep
+/tmp/*
+!/tmp/pids/
+/tmp/pids/*
+!/tmp/pids/.keep
+
+# Editors
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Claude Code per-user settings
+.claude/settings.local.json

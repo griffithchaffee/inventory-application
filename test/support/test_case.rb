@@ -1,0 +1,59 @@
+# frozen_string_literal: true
+
+require("tmpdir")
+
+module Application
+  # Base class for every test. Each test runs inside a transaction that is
+  # rolled back.
+  class TestCase < Minitest::Test
+    make_my_diffs_pretty!
+
+    def run
+      result = nil
+      ActiveRecord::Base.transaction do
+        result = super
+        raise ActiveRecord::Rollback
+      end
+
+      result
+    end
+
+    # Temporarily replaces `name` on one object (Minitest 6 has no #stub).
+    #   with_singleton_method(Application.database, :available?, -> { false }) { ... }
+    def with_singleton_method(object, name, implementation)
+      singleton = object.singleton_class
+      original = singleton.instance_method(name) if singleton.method_defined?(name, false)
+      object.define_singleton_method(name, &implementation)
+      yield
+    ensure
+      if original
+        singleton.define_method(name, original)
+      else
+        singleton.remove_method(name)
+      end
+    end
+
+    # Temporarily overrides Application.config values.
+    def with_config(**overrides)
+      previous = overrides.keys.to_h { |key| [key, Application.config.fetch(key)] }
+      overrides.each { |key, value| Application.config[key] = value }
+      yield
+    ensure
+      previous&.each { |key, value| Application.config[key] = value }
+    end
+
+    # Temporarily sets (or, with nil, unsets) ENV variables.
+    def with_env(**overrides)
+      previous = overrides.keys.to_h { |key| [key.to_s, ENV[key.to_s]] }
+      overrides.each { |key, value| ENV[key.to_s] = value }
+      yield
+    ensure
+      previous&.each { |key, value| ENV[key] = value }
+    end
+
+    # Yields a Pathname to a temporary directory that is removed afterwards.
+    def in_tmpdir
+      Dir.mktmpdir { |directory| yield(Pathname.new(directory)) }
+    end
+  end
+end

@@ -8,10 +8,6 @@ class Roda
     module BuildBranches
       SEPARATOR = "/"
 
-      def self.load_dependencies(app)
-        app.plugin(:hash_branches)
-      end
-
       module ClassMethods
         def build_branch(path, &block)
           raise ArgumentError, "build_branch(#{path.inspect}) requires a block" unless block
@@ -30,6 +26,12 @@ class Roda
           end
 
           hash_branch(namespace.dup, leaf, &block)
+        end
+      end
+
+      class << self
+        def load_dependencies(app)
+          app.plugin(:hash_branches)
         end
       end
     end

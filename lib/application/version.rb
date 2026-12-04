@@ -1,29 +1,47 @@
 # frozen_string_literal: true
 
-require "yaml"
+require("yaml")
 
 module Application
+  # Semantic version stored in config/version.yml (major, minor, patch).
   class Version
     PARTS = %i[major minor patch].freeze
 
-    attr_reader :major, :minor, :patch, :path
+    attr_accessor(:major, :minor, :patch, :path)
 
     def initialize(path:)
       self.path = path
       load!
     end
 
+    # increment!(minor: true)   # 1.2.3 => 1.3.0 (lower parts reset to 0)
+    # increment!(patch: 7)      # 1.2.3 => 1.2.7 (integers set the part)
     def increment!(**params)
+      unknown = params.keys - PARTS
+      if unknown.any?
+        raise(
+          ArgumentError,
+          "#{self.class}: unknown version parts #{unknown.inspect}; expected #{PARTS.inspect}"
+        )
+      end
+
+      reset = false
       PARTS.each do |part|
-        if params[part] == true
-          send("#{part}=", send(part).to_i + 1)
-        else
-          send("#{part}=", params[part].to_i)
+        value = params[part]
+        if value.is_a?(Boolean)
+          send("#{part}=", send(part) + 1) if value
+          reset = true
+        elsif value.is_a?(Integer)
+          send("#{part}=", value)
+        elsif reset
+          send("#{part}=", 0)
         end
       end
+
+      self
     end
 
-    def write!(path: path)
+    def write!(path: self.path())
       File.write(path.to_s, YAML.dump(to_h.transform_keys(&:to_s)))
       self
     end
@@ -38,28 +56,27 @@ module Application
 
     def ==(other_version)
       if other_version.is_a?(Hash)
-        to_h.all? { |k, v| other_version[k] == v }
+        to_h.all? { |part, value| other_version[part] == value }
       else
-        other_version == to_s
+        other_version.to_s == to_s
       end
     end
 
-    def load!(path: path)
-      parts = YAML.safe_load_file(path.to_s)
+    def load!(path: self.path())
+      parts = YAML.safe_load_file(path.to_s).transform_keys(&:to_sym)
 
-      if (PARTS - parts.keys).size != 0
+      if (PARTS - parts.keys).any?
         raise(
           ArgumentError,
-          "#{self}: #{path} should contain all version parts (#{PARTS.join(",")})"
+          "#{self.class}: #{path} should contain all version parts (#{PARTS.join(",")})"
         )
       end
 
-      parts.each do |key, value|
-        send("#{key}=", value)
+      PARTS.each do |part|
+        send("#{part}=", Integer(parts.fetch(part)))
       end
 
       self
     end
-
   end
 end

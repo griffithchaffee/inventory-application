@@ -18,13 +18,10 @@ class Roda
     module ActionDispatch
       REST_ACTIONS = %w[index new show edit create update destroy].freeze
 
-      def self.configure(app, actions_module:, controllers_module:)
-        app.opts[:actions_module] = actions_module
-        app.opts[:controllers_module] = controllers_module
-      end
-
       module RequestMethods
-        def route_params = @route_params ||= {}
+        def route_params
+          @route_params ||= {}
+        end
 
         def set_controller_class(controller_class)
           @controller_instance = nil
@@ -58,9 +55,13 @@ class Roda
             )
         end
 
-        def controller_instance = @controller_instance ||= controller_class.new(request: self)
+        def controller_instance
+          @controller_instance ||= controller_class.new(request: self)
+        end
 
-        def action_instance = @action_instance ||= action_class.new(request: self)
+        def action_instance
+          @action_instance ||= action_class.new(request: self)
+        end
 
         def build_rest_actions(namespace:, only: nil, except: nil)
           names = rest_action_names(only: only, except: except)
@@ -125,7 +126,17 @@ class Roda
           controllers_module = roda_class.opts[:controllers_module].call
           controllers_module.const_get("#{namespace}Controller")
         rescue NameError
-          raise NameError, "build_rest_actions: #{controllers_module}::#{namespace}Controller is not defined"
+          raise(
+            NameError,
+            "build_rest_actions: #{controllers_module}::#{namespace}Controller is not defined"
+          )
+        end
+      end
+
+      class << self
+        def configure(app, actions_module:, controllers_module:)
+          app.opts[:actions_module] = actions_module
+          app.opts[:controllers_module] = controllers_module
         end
       end
     end

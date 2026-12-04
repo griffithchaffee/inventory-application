@@ -11,12 +11,12 @@ default: &default
 
 development:
   <<: *default
-  database: allured_development
+  database: inventory_development
 
 test:
   <<: *default
-  database: allured_test
+  database: inventory_test
 
 production:
   <<: *default
-  database: allured_production
+  database: inventory_production

@@ -1,0 +1,8 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# IRB with the app booted. APP_ENV selects the environment (default development).
+require_relative("../config/boot")
+require("irb")
+
+IRB.start(__FILE__)

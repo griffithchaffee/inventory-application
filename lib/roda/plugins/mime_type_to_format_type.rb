@@ -21,31 +21,8 @@ class Roda
       NOT_ACCEPTABLE_TYPE = "text/plain; charset=utf-8"
       NOT_ACCEPTABLE_BODY = "Not Acceptable"
 
-      def self.configure(app, mime_type_to_format_type:, extension_to_mime_type:, format_class:, view_class:)
-        extension_to_mime_type.each do |extension, mime_type|
-          next if mime_type_to_format_type.key?(mime_type)
-
-          raise(
-            ArgumentError,
-            "#{self}: extension #{extension.inspect} maps to #{mime_type.inspect}, which has no format type"
-          )
-        end
-
-        format_type_to_extension = extension_to_mime_type.to_h { |extension, mime_type|
-          [mime_type_to_format_type.fetch(mime_type), extension]
-        }
-        extensions = extension_to_mime_type.keys.map { |extension| Regexp.escape(extension) }.join("|")
-
-        app.opts[:mime_type_to_format_type] = mime_type_to_format_type.dup.freeze
-        app.opts[:extension_to_mime_type] = extension_to_mime_type.dup.freeze
-        app.opts[:format_type_to_extension] = format_type_to_extension.freeze
-        app.opts[:path_extension_regexp] = /\.(#{extensions})\z/
-        app.opts[:format_class] = format_class
-        app.opts[:view_class] = view_class
-      end
-
       module RequestMethods
-        attr_reader :path_extension
+        attr_reader(:path_extension)
 
         def initialize(scope, env)
           path = env["PATH_INFO"]
@@ -89,9 +66,13 @@ class Roda
           halt
         end
 
-        def format_instance = @format_instance ||= roda_class.opts[:format_class].call(format_type!).new(request: self)
+        def format_instance
+          @format_instance ||= roda_class.opts[:format_class].call(format_type!).new(request: self)
+        end
 
-        def view_instance = @view_instance ||= roda_class.opts[:view_class].call(format_type!).new(request: self)
+        def view_instance
+          @view_instance ||= roda_class.opts[:view_class].call(format_type!).new(request: self)
+        end
 
         def path_with_format_extension(path = self.path(), format_type: format_type!)
           extension = roda_class.opts[:format_type_to_extension].fetch(format_type) do
@@ -129,6 +110,31 @@ class Roda
           end
 
           entries.sort_by { |_type, quality, index| [-quality, index] }.map(&:first)
+        end
+      end
+
+      class << self
+        def configure(app, mime_type_to_format_type:, extension_to_mime_type:, format_class:, view_class:)
+          extension_to_mime_type.each do |extension, mime_type|
+            next if mime_type_to_format_type.key?(mime_type)
+
+            raise(
+              ArgumentError,
+              "#{self}: extension #{extension.inspect} maps to #{mime_type.inspect}, which has no format type"
+            )
+          end
+
+          format_type_to_extension = extension_to_mime_type.to_h { |extension, mime_type|
+            [mime_type_to_format_type.fetch(mime_type), extension]
+          }
+          extensions = extension_to_mime_type.keys.map { |extension| Regexp.escape(extension) }.join("|")
+
+          app.opts[:mime_type_to_format_type] = mime_type_to_format_type.dup.freeze
+          app.opts[:extension_to_mime_type] = extension_to_mime_type.dup.freeze
+          app.opts[:format_type_to_extension] = format_type_to_extension.freeze
+          app.opts[:path_extension_regexp] = /\.(#{extensions})\z/
+          app.opts[:format_class] = format_class
+          app.opts[:view_class] = view_class
         end
       end
     end

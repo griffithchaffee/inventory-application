@@ -3,20 +3,26 @@
 module Application
   # Named directories: every top-level directory of the root plus every
   # directory directly under app/ (Application.paths.views, .config, ...).
+  # Built once, on first access: directories created later are not listed.
   class Paths
-    attr_reader :root
+    attr_reader(:root)
 
     def initialize(root:)
-      @root = Pathname.new(root)
-      @directories = build_directories.freeze
-      @directories.each { |name, path| define_singleton_method(name) { path } }
+      self.root = Pathname.new(root)
+      self.directories = build_directories.freeze
+      directories.each { |name, path| define_singleton_method(name) { path } }
     end
 
-    def names = @directories.keys
+    def names
+      directories.keys
+    end
 
     def fetch(name)
-      @directories.fetch(name.to_sym) do
-        raise KeyError, "#{self.class}: no directory named #{name.inspect}; known: #{names.sort.inspect}"
+      directories.fetch(name.to_sym) do
+        raise(
+          KeyError,
+          "#{self.class}: no directory named #{name.inspect}; known: #{names.sort.inspect}"
+        )
       end
     end
 
@@ -26,31 +32,36 @@ module Application
       fetch(name)
     end
 
-    def respond_to_missing?(name, include_private = false) = @directories.key?(name.to_sym) || super
+    def respond_to_missing?(name, include_private = false)
+      directories.key?(name.to_sym) || super
+    end
 
     private
 
+    attr_writer(:root)
+    attr_accessor(:directories)
+
     def build_directories
-      directories = {root: root}
-      add_children(directories, root)
-      add_children(directories, root.join("app"))
-      directories
+      found = {root: root}
+      add_children(found, root)
+      add_children(found, root.join("app")) if root.join("app").directory?
+      found
     end
 
-    def add_children(directories, parent)
+    def add_children(found, parent)
       parent.children.select(&:directory?).sort.each do |path|
         name = path.basename.to_s
         next if name.start_with?(".")
 
         key = name.to_sym
-        if directories.key?(key) && directories[key] != path
+        if found.key?(key) && found[key] != path
           raise(
             ArgumentError,
-            "#{self.class}: directory name #{name.inspect} is ambiguous (#{directories[key]} and #{path})"
+            "#{self.class}: directory name #{name.inspect} is ambiguous (#{found[key]} and #{path})"
           )
         end
 
-        directories[key] = path
+        found[key] = path
       end
     end
   end

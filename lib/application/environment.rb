@@ -5,15 +5,15 @@ module Application
   class Environment
     NAMES = %w[test development production].freeze
 
-    attr_reader :name
+    attr_reader(:name)
 
     def initialize(name:)
-      @name = name.to_s
-      return if NAMES.include?(@name)
+      self.name = name.to_s
+      return if NAMES.include?(self.name())
 
       raise(
         ArgumentError,
-        "#{self.class}: unknown environment #{@name.inspect} (APP_ENV); expected one of #{NAMES.inspect}"
+        "#{self.class}: unknown environment #{self.name.inspect} (APP_ENV); expected one of #{NAMES.inspect}"
       )
     end
 
@@ -21,10 +21,20 @@ module Application
       define_method(:"#{candidate}?") { name == candidate }
     end
 
-    def to_s = name
+    def to_s
+      name
+    end
 
-    def to_sym = name.to_sym
+    def to_sym
+      name.to_sym
+    end
 
-    def ==(other) = other.to_s == name
+    def ==(other)
+      other.to_s == name
+    end
+
+  private
+
+    attr_writer(:name)
   end
 end
