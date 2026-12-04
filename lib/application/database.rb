@@ -27,7 +27,10 @@ module Application
 
     def configuration
       configurations.fetch(env.to_s) do
-        raise KeyError, "#{self.class}: #{path} has no #{env.to_s.inspect} block (found: #{configurations.keys.inspect})"
+        raise(
+          KeyError,
+          "#{self.class}: #{path} has no #{env.to_s.inspect} block (found: #{configurations.keys.inspect})"
+        )
       end
     end
 

@@ -25,10 +25,15 @@ class Roda
         extension_to_mime_type.each do |extension, mime_type|
           next if mime_type_to_format_type.key?(mime_type)
 
-          raise ArgumentError, "#{self}: extension #{extension.inspect} maps to #{mime_type.inspect}, which has no format type"
+          raise(
+            ArgumentError,
+            "#{self}: extension #{extension.inspect} maps to #{mime_type.inspect}, which has no format type"
+          )
         end
 
-        format_type_to_extension = extension_to_mime_type.to_h { |extension, mime_type| [mime_type_to_format_type.fetch(mime_type), extension] }
+        format_type_to_extension = extension_to_mime_type.to_h { |extension, mime_type|
+          [mime_type_to_format_type.fetch(mime_type), extension]
+        }
         extensions = extension_to_mime_type.keys.map { |extension| Regexp.escape(extension) }.join("|")
 
         app.opts[:mime_type_to_format_type] = mime_type_to_format_type.dup.freeze
@@ -48,6 +53,7 @@ class Roda
             @path_extension = match[1]
             env["PATH_INFO"] = match.pre_match.empty? ? "/" : match.pre_match
           end
+
           super
         end
 
@@ -67,7 +73,11 @@ class Roda
         end
 
         def format_type!
-          format_type || raise(KeyError, "#{self.class}: no format type for #{mime_type.inspect}; known: #{roda_class.opts[:mime_type_to_format_type].keys.inspect}")
+          format_type ||
+            raise(
+              KeyError,
+              "#{self.class}: no format type for #{mime_type.inspect}; known: #{roda_class.opts[:mime_type_to_format_type].keys.inspect}"
+            )
         end
 
         def ensure_format_type!
@@ -83,10 +93,14 @@ class Roda
 
         def view_instance = @view_instance ||= roda_class.opts[:view_class].call(format_type!).new(request: self)
 
-        def path_with_format_extension(path = self.path, format_type: format_type!)
+        def path_with_format_extension(path = self.path(), format_type: format_type!)
           extension = roda_class.opts[:format_type_to_extension].fetch(format_type) do
-            raise KeyError, "#{self.class}: no extension for format #{format_type.inspect}; known: #{roda_class.opts[:format_type_to_extension].keys.inspect}"
+            raise(
+              KeyError,
+              "#{self.class}: no extension for format #{format_type.inspect}; known: #{roda_class.opts[:format_type_to_extension].keys.inspect}"
+            )
           end
+
           "#{path}.#{extension}"
         end
 
@@ -107,9 +121,13 @@ class Roda
             type, *parameters = entry.split(";").map(&:strip)
             next if type.nil? || type.empty?
 
-            quality = parameters.filter_map { |parameter| parameter.delete_prefix("q=").to_f if parameter.start_with?("q=") }.first || 1.0
+            quality = parameters
+              .filter_map { |parameter| parameter.delete_prefix("q=").to_f if parameter.start_with?("q=") }
+              .first ||
+              1.0
             [type.downcase, quality, index] if quality.positive?
           end
+
           entries.sort_by { |_type, quality, index| [-quality, index] }.map(&:first)
         end
       end

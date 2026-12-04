@@ -11,7 +11,10 @@ module Application
       @name = name.to_s
       return if NAMES.include?(@name)
 
-      raise ArgumentError, "#{self.class}: unknown environment #{@name.inspect} (APP_ENV); expected one of #{NAMES.inspect}"
+      raise(
+        ArgumentError,
+        "#{self.class}: unknown environment #{@name.inspect} (APP_ENV); expected one of #{NAMES.inspect}"
+      )
     end
 
     NAMES.each do |candidate|

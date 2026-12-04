@@ -44,8 +44,12 @@ module Application
 
         key = name.to_sym
         if directories.key?(key) && directories[key] != path
-          raise ArgumentError, "#{self.class}: directory name #{name.inspect} is ambiguous (#{directories[key]} and #{path})"
+          raise(
+            ArgumentError,
+            "#{self.class}: directory name #{name.inspect} is ambiguous (#{directories[key]} and #{path})"
+          )
         end
+
         directories[key] = path
       end
     end

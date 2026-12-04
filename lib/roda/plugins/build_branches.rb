@@ -25,8 +25,10 @@ class Roda
             unless hash_branches.dig(namespace, "#{SEPARATOR}#{segment}")
               hash_branch(namespace.dup, segment) { |r| r.hash_branches }
             end
+
             namespace << SEPARATOR << segment
           end
+
           hash_branch(namespace.dup, leaf, &block)
         end
       end

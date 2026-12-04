@@ -43,11 +43,19 @@ class Roda
         end
 
         def controller_class
-          @controller_class || raise(KeyError, "#{self.class}: no controller class set for #{request_method} #{path}; call r.set_controller_class first")
+          @controller_class ||
+            raise(
+              KeyError,
+              "#{self.class}: no controller class set for #{request_method} #{path}; call r.set_controller_class first"
+            )
         end
 
         def action_class
-          @action_class || raise(KeyError, "#{self.class}: no action class set for #{request_method} #{path}; call r.set_action_class first")
+          @action_class ||
+            raise(
+              KeyError,
+              "#{self.class}: no action class set for #{request_method} #{path}; call r.set_action_class first"
+            )
         end
 
         def controller_instance = @controller_instance ||= controller_class.new(request: self)
@@ -63,6 +71,7 @@ class Roda
             rest_dispatch(:get, actions["index"])
             rest_dispatch(:post, actions["create"])
           end
+
           is("new") { rest_dispatch(:get, actions["new"]) } if actions.key?("new")
           on(String) do |id|
             route_params["id"] = id
@@ -71,6 +80,7 @@ class Roda
               rest_dispatch(:patch, actions["update"])
               rest_dispatch(:delete, actions["destroy"])
             end
+
             is("edit") { rest_dispatch(:get, actions["edit"]) }
           end
         end
@@ -89,7 +99,12 @@ class Roda
         def rest_action_names(only:, except:)
           requested = only ? Array(only).map(&:to_s) : REST_ACTIONS
           unknown = (requested + Array(except).map(&:to_s)) - REST_ACTIONS
-          raise ArgumentError, "build_rest_actions: unknown actions #{unknown.inspect}; expected #{REST_ACTIONS.inspect}" if unknown.any?
+          if unknown.any?
+            raise(
+              ArgumentError,
+              "build_rest_actions: unknown actions #{unknown.inspect}; expected #{REST_ACTIONS.inspect}"
+            )
+          end
 
           requested - Array(except).map(&:to_s)
         end
@@ -99,8 +114,11 @@ class Roda
           constant = "#{namespace}::#{name.camelize}Action"
           actions_module.const_get(constant)
         rescue NameError => error
-          raise NameError, "build_rest_actions: #{actions_module}::#{constant} is not defined (#{error.message}); " \
-            "add it or remove #{name.inspect} from only:/except:"
+          raise(
+            NameError,
+            "build_rest_actions: #{actions_module}::#{constant} is not defined (#{error.message}); " \
+              "add it or remove #{name.inspect} from only:/except:"
+          )
         end
 
         def rest_controller_class(namespace)
