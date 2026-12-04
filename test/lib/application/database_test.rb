@@ -3,7 +3,7 @@
 module Application
   class DatabaseTest < TestCase
     def test_configurations_drop_default_and_evaluate_erb
-      with_env(DATABASE_URL: nil, DB_HOST: "db.internal") do
+      with_env(DATABASE_URL: nil, APP_DB_HOST: "db.internal") do
         configurations = database("development").configurations
 
         assert_equal(%w[development test production], configurations.keys)

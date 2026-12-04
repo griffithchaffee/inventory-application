@@ -60,10 +60,13 @@ lib/application.rb                 boot, config, logger, accessors (Application.
 lib/application/*.rb               Version, Environment, Paths, Database (required, not autoloaded)
 lib/roda/plugins/*.rb              local Roda plugins (action_dispatch, build_branches, mime_type_to_format_type, response_time)
 lib/ruby/*.rb                      core extensions (Hash#dig!/#fetch!, String#slugify)
+lib/gems/setup.rb                  loads lib/gems/<gem>.rb files in dependency order (required by boot!)
+lib/gems/<gem>.rb                  per-gem requires/config (dotenv, active_support, active_record, zeitwerk)
 config/version.yml                 app version (Application.version)
 db/migrate/, db/schema.rb          migrations; schema is dumped by bin/db migrate, loaded in test
 test/<mirror of source path>_test.rb, test/support/  TestCase, RequestTestCase, TestDatabase
 test/coverage/                     SimpleCov output (gitignored)
+.env.example                       every environment variable the app reads, with defaults
 docs/                              architecture.md, conventions.md, decisions/, new_project_prompt.md
 ```
 
@@ -73,6 +76,12 @@ docs/                              architecture.md, conventions.md, decisions/, 
   and support files live under the directory they belong to (test coverage, fixtures, test tmp files →
   `test/`). Configure tools to write there instead of accepting their root-level defaults.
 
+- **Gem setup lives in `lib/gems/<gem>.rb`**: any gem needing a custom `require` or configuration
+  gets its own file there, added to `lib/gems/setup.rb` after the files it depends on.
+  Keep `lib/application.rb` free of gem setup.
+- **Environment variables**: every one the code reads is listed in `.env.example` with its default
+  (`test/env_example_test.rb` enforces this). Variables custom to this app start with `APP_`
+  (`APP_LOG_LEVEL`, `APP_DB_HOST`); library/platform ones keep their own names (`DATABASE_URL`, `PORT`).
 - **DRY**: shared behavior goes in the nearest Abstract*/controller class or a helper module.
   Search for an existing helper before writing one.
 - **Zeitwerk**: one constant per file, named for its path. No `require` for anything in `app/<layer>/`.

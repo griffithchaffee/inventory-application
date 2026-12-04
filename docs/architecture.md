@@ -9,17 +9,21 @@ and `test/test_helper.rb` require it; nothing else does.
    `lib/application/{version,environment,paths,database}.rb`).
 2. `Bundler.require(:default, APP_ENV)` — loads gems for the current group.
 3. `Application.boot!` (idempotent; returns `Application`):
-   1. `load_dotenv` — skipped in production. Loads `Application.dotenv_files`, highest
-      precedence first (dotenv never overwrites an already-set variable):
-      `.env.<env>.local`, `.env.local` (not in test), `.env.<env>`, `.env`.
-   2. Require `lib/ruby/**/*.rb` (core extensions), then `lib/roda/plugins/**/*.rb`, sorted.
-   3. Require the ActiveSupport pieces in `ACTIVE_SUPPORT_EXTENSIONS` (not all of AS), then ActiveRecord.
-   4. `configure` — fills `Application.config` (an `ActiveSupport::OrderedOptions`).
-   5. `database.connect!` — ActiveRecord connects using `config/database.yml` (+ `DATABASE_URL`).
-   6. `setup_loader` — Zeitwerk: each `app/<layer>/` (controllers, actions, models, queries,
-      services) is pushed as a root for `Application::<Layer>`. Reloading is enabled in
-      development; eager load in test and production.
-   7. Require `app/router.rb`, then every `app/routes/**/*.rb` (sorted).
+   1. Require `lib/ruby/**/*.rb` (core extensions), then `lib/roda/plugins/**/*.rb`, sorted.
+   2. Require `lib/gems/setup.rb`, which `require_relative`s one file per gem that needs a
+      custom `require` or configuration, in dependency order; `boot!` itself holds no gem setup:
+      - `dotenv.rb` — first, so later files see `.env` values. Skipped in production. Loads
+        `Application.dotenv_files`, highest precedence first (dotenv never overwrites an
+        already-set variable): `.env.<env>.local`, `.env.local` (not in test), `.env.<env>`, `.env`.
+      - `active_support.rb` — only the ActiveSupport pieces the app uses, not all of AS.
+      - `active_record.rb` — `require "active_record"` (Bundler cannot guess the entry point).
+      - `zeitwerk.rb` — last (needs AS inflections; eager loads `app/`). Each `app/<layer>/` in
+        `ZEITWERK_LAYERS` (controllers, actions, models, queries, services) is pushed as a root
+        for `Application::<Layer>`. Reloading is enabled in development; eager load in test and
+        production.
+   3. `configure` — fills `Application.config` (an `ActiveSupport::OrderedOptions`).
+   4. `database.connect!` — ActiveRecord connects using `config/database.yml` (+ `DATABASE_URL`).
+   5. Require `app/router.rb`, then every `app/routes/**/*.rb` (sorted).
 4. `config.ru` freezes `Application::Router` and runs `Router.app`.
 
 Because the router is frozen, code changes need a process restart; `bin/dev` does this with `rerun`.
@@ -34,7 +38,7 @@ All of it hangs off `Application` accessors (memoized): `root`, `env`, `config`,
 - `Application.paths` — `Paths`: every top-level dir plus every dir directly under `app/` becomes
   a method (`paths.config`, `paths.routes`, `paths.models`). Names must be unique across both
   levels. Built once on first access.
-- `Application.logger` — stdout (null device in test), `LOG_LEVEL` (default `info`), progname `inventory`.
+- `Application.logger` — stdout (null device in test), `APP_LOG_LEVEL` (default `info`), progname `inventory`.
 
 ## HTTP
 
@@ -52,7 +56,7 @@ All of it hangs off `Application` accessors (memoized): `root`, `env`, `config`,
 Available but **not yet wired**: `mime_type_to_format_type` (extension/Accept negotiation, 406).
 It needs `format_class:`/`view_class:` factories, to be built when HTML/JSON views are introduced. Sessions,
 CSRF (`route_csrf`) and an `error_handler` are also not wired; `config.session_secret` is already
-computed (required via `SESSION_SECRET` in production).
+computed (required via `APP_SESSION_SECRET` in production).
 
 ### Route → controller → action
 

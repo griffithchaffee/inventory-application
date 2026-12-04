@@ -29,17 +29,6 @@ module Application
 
   NAME = "inventory"
 
-  ACTIVE_SUPPORT_EXTENSIONS = %w[
-    active_support
-    active_support/concern
-    active_support/ordered_options
-    active_support/core_ext/module/delegation
-    active_support/core_ext/object/blank
-    active_support/core_ext/string/inflections
-    active_support/core_ext/string/output_safety
-  ]
-    .freeze
-
   ZEITWERK_LAYERS = %w[controllers actions models queries services].freeze
 
   class << self
@@ -62,7 +51,7 @@ module Application
     def logger
       @logger ||= Logger.new(
         env.test? ? File::NULL : $stdout,
-        level: ENV.fetch("LOG_LEVEL", "info"),
+        level: ENV.fetch("APP_LOG_LEVEL", "info"),
         progname: NAME
       )
     end
@@ -87,15 +76,12 @@ module Application
     def boot!
       return self if booted?
 
-      load_dotenv
       require_sorted(paths.lib.join("ruby"))
       require_sorted(paths.lib.join("roda", "plugins"))
-      ACTIVE_SUPPORT_EXTENSIONS.each { |feature| require(feature) }
-      require("active_record")
+      require(paths.lib.join("gems", "setup").to_s)
 
       configure
       database.connect!
-      setup_loader
       require(paths.app.join("router").to_s)
 
       require_sorted(paths.routes)
@@ -119,29 +105,13 @@ module Application
 
     private
 
-    def load_dotenv
-      return if env.production?
-
-      Dotenv.load(*dotenv_files)
-    end
-
     def configure
       config.cache_templates = !env.development?
-      config.cache_views = env.production? || ENV.fetch("CACHE_VIEWS", "0") == "1"
-      config.session_secret = env.production? ? ENV.fetch("SESSION_SECRET") : ENV.fetch("SESSION_SECRET") {
+      config.cache_views = env.production? || ENV.fetch("APP_CACHE_VIEWS", "0") == "1"
+      config.session_secret = env.production? ? ENV.fetch("APP_SESSION_SECRET") : ENV.fetch("APP_SESSION_SECRET") {
         SecureRandom.hex(64)
       }
       config.show_backtraces = env.development?
-    end
-
-    def setup_loader
-      ZEITWERK_LAYERS.each do |layer|
-        loader.push_dir(paths.app.join(layer), namespace: const_get(layer.camelize))
-      end
-
-      loader.enable_reloading if env.development?
-      loader.setup
-      loader.eager_load if env.production? || env.test?
     end
 
     def require_sorted(directory)

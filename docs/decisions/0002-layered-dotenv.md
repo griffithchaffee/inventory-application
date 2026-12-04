@@ -15,4 +15,7 @@ test so developer overrides cannot change test results. `.env` and `.env.<env>` 
 
 ## Consequences
 - Never put secrets in `.env` or `.env.<env>`.
-- `.env` doubles as the list of recognized variables (commented).
+- `.env.example` (committed, never loaded) lists every variable the app reads, with defaults;
+  `test/env_example_test.rb` keeps it in sync with the code.
+- Variables custom to this app are prefixed `APP_`; library/platform variables keep the name
+  their tool defines (`DATABASE_URL`, `PORT`, `PUMA_*`, `WEB_CONCURRENCY`).
