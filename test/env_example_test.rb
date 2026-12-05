@@ -4,6 +4,8 @@ module Application
   # Keeps .env.example the complete list of environment variables the app reads.
   class EnvExampleTest < TestCase
     SOURCE_GLOBS = %w[app/**/*.rb lib/**/*.rb config/**/*.rb config/**/*.yml config.ru bin/*].freeze
+    # Developer tooling that reads shell/Bundler variables, not app configuration.
+    EXCLUDED_FILES = %w[bin/firefly_server].freeze
     ENV_REFERENCE = /ENV(?:\.fetch\(|\[)"([A-Z][A-Z0-9_]*)"/
     ENTRY = /\A([A-Z][A-Z0-9_]*)=/
     APPLICATION_SECTION = "# == Application"
@@ -38,6 +40,7 @@ module Application
 
       files
         .select { |file| File.file?(file) }
+        .reject { |file| EXCLUDED_FILES.include?(Pathname.new(file).relative_path_from(Application.root).to_s) }
         .flat_map { |file| File.read(file).scan(ENV_REFERENCE).flatten }
         .uniq
         .sort
@@ -48,7 +51,7 @@ module Application
       @documented_variables ||= begin
         section = nil
 
-        Application.root.join(".env.example").each_line.with_object({}) do |line, variables|
+        Application.paths.config.join(".env.example").each_line.with_object({}) do |line, variables|
           section = line.split(":").first if line.start_with?("# ==")
           name = line[ENTRY, 1]
           variables[name] = section if name

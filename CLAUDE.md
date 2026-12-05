@@ -15,7 +15,7 @@ Update the "Domain" section below as features land.
 | Web | Roda 3.x on Rack 3, served by Puma 8 (`config/puma.rb`) |
 | HTTP layer | Rails-style: route file per controller → one Action class per route |
 | Database | PostgreSQL via ActiveRecord 8.1 (no Rails); multiple named databases per env in `config/database.yml` + `DATABASE_URL`/`<NAME>_DATABASE_URL` |
-| Config | dotenv, layered files: `.env.<env>.local` > `.env.local` > `.env.<env>` > `.env` (real ENV wins over all) |
+| Config | dotenv, layered files in `config/`: `.env.<env>.local` > `.env.<env>` > `.env.local` (not in test) > `.env` (real ENV wins over all) |
 | Autoload | Zeitwerk for `app/<layer>/` only → `Application::<Layer>::` (see Layout) |
 | Tests | Minitest 6 + Rack::Test, transactional per test, SimpleCov |
 | Format | rubyfmt (not standardrb/rubocop) |
@@ -68,7 +68,7 @@ db/migrate/, db/schema.rb          primary database migrations; schema is dumped
 db/<name>_migrate/, db/<name>_schema.rb  same, for each other database in config/database.yml
 test/<mirror of source path>_test.rb, test/support/  TestCase, RequestTestCase, TestDatabase
 test/coverage/                     SimpleCov output (gitignored)
-.env.example                       every environment variable the app reads, with defaults
+config/.env.example                every environment variable the app reads, with defaults
 docs/                              architecture.md, conventions.md, decisions/, new_project_prompt.md
 ```
 
@@ -85,7 +85,7 @@ docs/                              architecture.md, conventions.md, decisions/, 
   (`ActiveRecord::Base`). A model on another database inherits an abstract class in `app/models/`
   that calls `connects_to(database: {writing: Application.database.db_config(:name)})` — pass the
   config object, never a symbol (ActiveRecord resolves symbols against `RAILS_ENV`, not `APP_ENV`).
-- **Environment variables**: every one the code reads is listed in `.env.example` with its default
+- **Environment variables**: every one the code reads is listed in `config/.env.example` with its default
   (`test/env_example_test.rb` enforces this). Variables custom to this app start with `APP_`
   (`APP_LOG_LEVEL`, `APP_DB_HOST`); library/platform ones keep their own names (`DATABASE_URL`, `PORT`).
 - **DRY**: shared behavior goes in the nearest Abstract*/controller class or a helper module.

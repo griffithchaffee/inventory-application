@@ -16,6 +16,7 @@ module Application
 
     # increment!(minor: true)   # 1.2.3 => 1.3.0 (lower parts reset to 0)
     # increment!(patch: 7)      # 1.2.3 => 1.2.7 (integers set the part)
+    # increment!(minor: false)  # 1.2.3 => 1.2.3 (false and nil leave the part alone)
     def increment!(**params)
       unknown = params.keys - PARTS
       if unknown.any?
@@ -27,14 +28,19 @@ module Application
 
       reset = false
       PARTS.each do |part|
-        value = params[part]
-        if value.is_a?(Boolean)
-          send("#{part}=", send(part) + 1) if value
+        case params[part]
+        when true
+          send("#{part}=", send(part) + 1)
           reset = true
-        elsif value.is_a?(Integer)
-          send("#{part}=", value)
-        elsif reset
-          send("#{part}=", 0)
+        when Integer
+          send("#{part}=", params[part])
+        when false, nil
+          send("#{part}=", 0) if reset
+        else
+          raise(
+            ArgumentError,
+            "#{self.class}: #{part} must be true, false, nil or an Integer, got #{params[part].inspect}"
+          )
         end
       end
 

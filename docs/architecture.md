@@ -6,7 +6,7 @@
 and `test/test_helper.rb` require it; nothing else does.
 
 1. `require "bundler/setup"`, then `lib/application.rb` (which `require_relative`s
-   `lib/application/{version,environment,paths,database}.rb`).
+   `lib/application/{version,environment,path,database}.rb`).
 2. `Bundler.require(:default, APP_ENV)` — loads gems for the current group.
 3. `Application.boot!` (idempotent; returns `Application`):
    1. Require `lib/ruby/**/*.rb` (core extensions), then `lib/roda/plugins/**/*.rb`, sorted.
@@ -14,7 +14,7 @@ and `test/test_helper.rb` require it; nothing else does.
       custom `require` or configuration, in dependency order; `boot!` itself holds no gem setup:
       - `dotenv.rb` — first, so later files see `.env` values. Skipped in production. Loads
         `Application.dotenv_files`, highest precedence first (dotenv never overwrites an
-        already-set variable): `.env.<env>.local`, `.env.local` (not in test), `.env.<env>`, `.env`.
+        already-set variable), all in `config/`: `.env.<env>.local`, `.env.<env>`, `.env.local` (not in test), `.env`.
       - `active_support.rb` — only the ActiveSupport pieces the app uses, not all of AS.
       - `active_record.rb` — `require "active_record"` (Bundler cannot guess the entry point),
         then `Application.database.configure!` (assigns every database's configuration, so
@@ -37,9 +37,9 @@ All of it hangs off `Application` accessors (memoized): `root`, `env`, `config`,
 
 - `Application.env` — `Environment`, a closed list (`test development production`); unknown
   `APP_ENV` raises at boot.
-- `Application.paths` — `Paths`: every top-level dir plus every dir directly under `app/` becomes
-  a method (`paths.config`, `paths.routes`, `paths.models`). Names must be unique across both
-  levels. Built once on first access.
+- `Application.paths` — a `Path` tree: `app lib config db` and every dir directly under `app/`
+  become methods (`paths.config`, `paths.routes`, `paths.app.models.concerns`). Each returns a
+  nested `Path`, not a `Pathname`: use `.join(...)` or `.root`. Built once on first access.
 - `Application.logger` — stdout (null device in test), `APP_LOG_LEVEL` (default `info`), progname `inventory`.
 
 ## HTTP

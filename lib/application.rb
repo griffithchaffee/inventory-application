@@ -99,13 +99,14 @@ module Application
     end
 
     # Highest precedence first; dotenv never overwrites a variable that is
-    # already set, so real ENV beats every file. .env.local is skipped in test
-    # so a developer's overrides cannot change test results.
+    # already set, so real ENV beats every file. The files live in config/.
+    # .env.local is skipped in test so a developer's overrides cannot change
+    # test results.
     def dotenv_files
       files = []
       files << ".env.#{env}.local"
       files << ".env.#{env}"
-      files << ".env.local"
+      files << ".env.local" unless env.test?
       files << ".env"
       files.map { |file| paths.config.join(file).to_s }
     end

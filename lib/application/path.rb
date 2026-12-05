@@ -13,7 +13,7 @@ module Application
     def initialize(root:, only: [])
       self.root = Pathname.new(root)
       self.tree = ActiveSupport::OrderedOptions.new
-      root.children.each do |child|
+      self.root.children.each do |child|
         child_name = child.basename.to_s
         next if !child.directory?
         next if only.present? && !only.include?(child_name)

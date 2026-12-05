@@ -8,16 +8,18 @@ module Application
     end
 
     def test_dotenv_files_in_precedence_order_without_local_in_test
-      expected = %w[.env.test.local .env.test .env].map { |file| Application.root.join(file).to_s }
+      expected = %w[.env.test.local .env.test .env].map { |file|
+        Application.root.join("config", file).to_s
+      }
 
       assert_equal(expected, Application.dotenv_files)
     end
 
     def test_dotenv_files_include_local_outside_test
       with_singleton_method(Application, :env, -> { Environment.new(name: "development") }) do
-        expected = %w[.env.development.local .env.local .env.development .env]
+        expected = %w[.env.development.local .env.development .env.local .env]
 
-        assert_equal(expected.map { |file| Application.root.join(file).to_s }, Application.dotenv_files)
+        assert_equal(expected.map { |file| Application.root.join("config", file).to_s }, Application.dotenv_files)
       end
     end
 

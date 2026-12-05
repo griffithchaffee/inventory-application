@@ -33,6 +33,25 @@ module Application
       end
     end
 
+    def test_increment_false_or_nil_leaves_parts_alone
+      with_version_file(major: 1, minor: 2, patch: 3) do |version|
+        assert_equal("1.2.3", version.increment!(major: false, minor: nil).to_s)
+      end
+    end
+
+    def test_increment_resets_parts_below_an_incremented_part_even_when_false
+      with_version_file(major: 1, minor: 2, patch: 3) do |version|
+        assert_equal("1.3.0", version.increment!(minor: true, patch: false).to_s)
+      end
+    end
+
+    def test_increment_rejects_invalid_values
+      with_version_file(major: 1, minor: 2, patch: 3) do |version|
+        error = assert_raises(ArgumentError) { version.increment!(patch: "7") }
+        assert_includes(error.message, "true, false, nil or an Integer")
+      end
+    end
+
     def test_increment_rejects_unknown_parts
       with_version_file(major: 1, minor: 2, patch: 3) do |version|
         assert_raises(ArgumentError) { version.increment!(build: true) }
