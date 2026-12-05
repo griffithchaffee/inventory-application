@@ -3,18 +3,14 @@
 require("tmpdir")
 
 module Application
-  # Base class for every test. Each test runs inside a transaction that is
-  # rolled back.
+  # Base class for every test. Each test runs inside one transaction per
+  # connected database, all rolled back.
   class TestCase < Minitest::Test
     make_my_diffs_pretty!
 
     def run
       result = nil
-      ActiveRecord::Base.transaction do
-        result = super
-        raise ActiveRecord::Rollback
-      end
-
+      within_rollback(ActiveRecord::Base.connection_handler.connection_pool_list(:all)) { result = super }
       result
     end
 
@@ -54,6 +50,18 @@ module Application
     # Yields a Pathname to a temporary directory that is removed afterwards.
     def in_tmpdir
       Dir.mktmpdir { |directory| yield(Pathname.new(directory)) }
+    end
+
+    private
+
+    # Nests a rolled-back transaction per pool around the block.
+    def within_rollback(pools, &block)
+      return yield if pools.empty?
+
+      pools.first.lease_connection.transaction do
+        within_rollback(pools.drop(1), &block)
+        raise ActiveRecord::Rollback
+      end
     end
   end
 end

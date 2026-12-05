@@ -8,9 +8,9 @@ require_relative("dotenv")
 
 require_relative("active_support")
 
-# Needs ActiveSupport.
+# Needs ActiveSupport; configures the databases (config/database.yml).
 require_relative("active_record")
 
-# Needs ActiveSupport inflections (String#camelize); eager loads app/, which
-# may define ActiveRecord models.
+# Needs ActiveSupport inflections (String#camelize) and the database
+# configuration; eager loads app/, which may define ActiveRecord models.
 require_relative("zeitwerk")

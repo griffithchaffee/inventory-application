@@ -14,7 +14,7 @@ Update the "Domain" section below as features land.
 | Language | Ruby 4.0.5 (`.ruby-version`) |
 | Web | Roda 3.x on Rack 3, served by Puma 8 (`config/puma.rb`) |
 | HTTP layer | Rails-style: route file per controller → one Action class per route |
-| Database | PostgreSQL via ActiveRecord 8.1 (no Rails); `config/database.yml` + `DATABASE_URL` |
+| Database | PostgreSQL via ActiveRecord 8.1 (no Rails); multiple named databases per env in `config/database.yml` + `DATABASE_URL`/`<NAME>_DATABASE_URL` |
 | Config | dotenv, layered files: `.env.<env>.local` > `.env.local` > `.env.<env>` > `.env` (real ENV wins over all) |
 | Autoload | Zeitwerk for `app/<layer>/` only → `Application::<Layer>::` (see Layout) |
 | Tests | Minitest 6 + Rack::Test, transactional per test, SimpleCov |
@@ -29,7 +29,8 @@ bin/console                       # IRB with the app booted (APP_ENV selects env
 bin/test                          # all tests; bin/test test/lib -n /slugify/ for a subset
 bin/check                         # rubyfmt --check + bin/parens + tests: run before every commit
 bin/parens [--fix] [FILE...]      # report (or add) missing parentheses on calls with arguments
-bin/db create|drop|migrate|rollback [N]|seed|reset|status|prepare|new_migration NAME
+bin/db create|drop|migrate|rollback [N]|seed|reset|status|prepare|new_migration NAME [--database NAME]
+                                  # every database by default; rollback needs --database when there are several
 rubyfmt -i <file/directory>       # format; `.` skips extensionless bin/ scripts, pass them explicitly
 ```
 
@@ -63,7 +64,8 @@ lib/ruby/*.rb                      core extensions (Hash#dig!/#fetch!, String#sl
 lib/gems/setup.rb                  loads lib/gems/<gem>.rb files in dependency order (required by boot!)
 lib/gems/<gem>.rb                  per-gem requires/config (dotenv, active_support, active_record, zeitwerk)
 config/version.yml                 app version (Application.version)
-db/migrate/, db/schema.rb          migrations; schema is dumped by bin/db migrate, loaded in test
+db/migrate/, db/schema.rb          primary database migrations; schema is dumped by bin/db migrate, loaded in test
+db/<name>_migrate/, db/<name>_schema.rb  same, for each other database in config/database.yml
 test/<mirror of source path>_test.rb, test/support/  TestCase, RequestTestCase, TestDatabase
 test/coverage/                     SimpleCov output (gitignored)
 .env.example                       every environment variable the app reads, with defaults
@@ -79,6 +81,10 @@ docs/                              architecture.md, conventions.md, decisions/, 
 - **Gem setup lives in `lib/gems/<gem>.rb`**: any gem needing a custom `require` or configuration
   gets its own file there, added to `lib/gems/setup.rb` after the files it depends on.
   Keep `lib/application.rb` free of gem setup.
+- **Databases**: `config/database.yml` is env → database name → settings; the first is primary
+  (`ActiveRecord::Base`). A model on another database inherits an abstract class in `app/models/`
+  that calls `connects_to(database: {writing: Application.database.db_config(:name)})` — pass the
+  config object, never a symbol (ActiveRecord resolves symbols against `RAILS_ENV`, not `APP_ENV`).
 - **Environment variables**: every one the code reads is listed in `.env.example` with its default
   (`test/env_example_test.rb` enforces this). Variables custom to this app start with `APP_`
   (`APP_LOG_LEVEL`, `APP_DB_HOST`); library/platform ones keep their own names (`DATABASE_URL`, `PORT`).

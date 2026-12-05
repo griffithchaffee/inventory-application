@@ -15,6 +15,8 @@ gem("zeitwerk")
 group(:development, :test) do
   gem("dotenv")
   gem("irb", require: false)
+  gem("firefly_server")
+  gem("pry")
 end
 
 group(:development) do

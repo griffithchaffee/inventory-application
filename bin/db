@@ -1,9 +1,12 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Usage: bin/db create|drop|migrate|rollback [STEPS]|seed|reset|status|prepare|new_migration NAME
-# APP_ENV selects the database (default development). In the test environment
-# `migrate` loads db/schema.rb instead of running migrations.
+# Usage: bin/db create|drop|migrate|rollback [STEPS]|seed|reset|status|prepare|new_migration NAME [--database NAME]
+# APP_ENV selects the environment (default development). Commands act on every
+# database in config/database.yml for that environment, or only on the one
+# named by --database. rollback needs --database when there is more than one;
+# new_migration defaults to the primary database. In the test environment
+# `migrate` loads the schema instead of running migrations.
 require_relative("../config/boot")
 
 module Application
@@ -12,12 +15,15 @@ module Application
   class DatabaseCli
     COMMANDS = %w[create drop migrate rollback seed reset status prepare new_migration].freeze
     MIGRATION_NAME = /\A[a-z][a-z0-9_]*\z/
+    DATABASE_OPTION = /\A--database(?:=(.*))?\z/
 
-    attr_reader(:command, :arguments)
+    attr_reader(:command, :arguments, :database_name)
 
     def initialize(argv:)
-      self.command = argv.first
-      self.arguments = argv.drop(1)
+      arguments = argv.dup
+      self.command = arguments.shift
+      self.database_name = extract_database_name(arguments)
+      self.arguments = arguments
     end
 
     def call
@@ -25,24 +31,30 @@ module Application
         abort("bin/db: unknown command #{command.inspect}; expected one of #{COMMANDS.join(", ")}")
       end
 
-      Application.database.configure_tasks!
+      if database_name && !database.names.include?(database_name)
+        abort("bin/db: unknown database #{database_name.inspect}; expected one of #{database.names.join(", ")}")
+      end
+
+      database.configure_tasks!
       public_send(command)
     end
 
     def create
-      tasks.create(db_config)
+      each_database { |name| tasks.create(database.db_config(name)) }
     end
 
     def drop
       abort("bin/db: refusing to drop the production database") if Application.env.production?
-      tasks.drop(db_config)
+      each_database { |name| tasks.drop(database.db_config(name)) }
     end
 
     def migrate
       return load_schema if Application.env.test?
 
-      migration_context.migrate
-      dump_schema
+      each_database do |name|
+        database.with_pool(name) { |pool| pool.migration_context.migrate }
+        dump_schema(name)
+      end
     end
 
     def rollback
@@ -50,8 +62,13 @@ module Application
         abort("bin/db: rollback is not available in test; edit the migration and run `bin/db reset`")
       end
 
-      migration_context.rollback(Integer(arguments.first || "1"))
-      dump_schema
+      if database_names.size > 1
+        abort("bin/db: rollback needs --database NAME; expected one of #{database.names.join(", ")}")
+      end
+
+      name = database_names.first
+      database.with_pool(name) { |pool| pool.migration_context.rollback(Integer(arguments.first || "1")) }
+      dump_schema(name)
     end
 
     def seed
@@ -67,23 +84,32 @@ module Application
     end
 
     def status
-      $stdout.puts(format("%-8s %-16s %s", "Status", "Migration ID", "Name"))
-      migration_context.migrations_status.each do |state, version, name|
-        $stdout.puts(format("%-8s %-16s %s", state, version, name))
+      each_database do |name|
+        $stdout.puts("database: #{name}") if database.names.size > 1
+        $stdout.puts(format("%-8s %-16s %s", "Status", "Migration ID", "Name"))
+        database.with_pool(name) do |pool|
+          pool.migration_context.migrations_status.each do |state, version, migration|
+            $stdout.puts(format("%-8s %-16s %s", state, version, migration))
+          end
+        end
       end
     end
 
-    # Creates the database if missing and loads the schema when it is behind.
+    # Creates each database if missing and loads its schema when it is behind.
     def prepare
-      create unless database_exists?
-      load_schema if Application.database.needs_migration?
+      each_database do |name|
+        tasks.create(database.db_config(name)) unless database_exists?(name)
+        database.load_schema!(name) if database.needs_migration?(name)
+      end
     end
 
     def new_migration
       name = arguments.first.to_s
-      abort("bin/db: usage: bin/db new_migration create_widgets") unless name.match?(MIGRATION_NAME)
+      abort("bin/db: usage: bin/db new_migration create_widgets [--database NAME]") unless name.match?(MIGRATION_NAME)
 
-      path = Application.database.migrations_path.join("#{Time.now.utc.strftime("%Y%m%d%H%M%S")}_#{name}.rb")
+      directory = database.migrations_path(database_name || database.primary_name)
+      directory.mkpath
+      path = directory.join("#{Time.now.utc.strftime("%Y%m%d%H%M%S")}_#{name}.rb")
       File.write(
         path,
         <<~RUBY
@@ -100,30 +126,46 @@ module Application
 
     private
 
-    attr_writer(:command, :arguments)
+    attr_writer(:command, :arguments, :database_name)
+
+    def extract_database_name(arguments)
+      index = arguments.index { |argument| argument.match?(DATABASE_OPTION) }
+      return unless index
+
+      value = arguments.delete_at(index)[DATABASE_OPTION, 1] || arguments.delete_at(index)
+      abort("bin/db: --database needs a NAME") if value.blank?
+
+      value
+    end
+
+    def database
+      Application.database
+    end
 
     def tasks
       ActiveRecord::Tasks::DatabaseTasks
     end
 
-    def db_config
-      Application.database.db_config
+    def database_names
+      database_name ? [database_name] : database.names
     end
 
-    def migration_context
-      ActiveRecord::Base.connection_pool.migration_context
+    def each_database(&block)
+      database_names.each(&block)
     end
 
-    def dump_schema
-      tasks.dump_schema(db_config, :ruby)
+    def dump_schema(name)
+      tasks.dump_schema(database.db_config(name), :ruby)
     end
 
     def load_schema
-      Application.database.load_schema!
+      each_database { |name| database.load_schema!(name) }
     end
 
-    def database_exists?
-      ActiveRecord::Base.connection_pool.with_connection(&:active?)
+    def database_exists?(name)
+      database.with_pool(name) { |pool|
+        pool.with_connection { |connection| connection.select_value("SELECT 1") == 1 }
+      }
     rescue ActiveRecord::NoDatabaseError
       false
     end

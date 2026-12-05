@@ -7,8 +7,13 @@ module Application
       class ShowAction < AbstractAction
         def render
           database = Application.database.available?
+          binding.pry
           render_json(
-            {status: database ? "ok" : "unavailable", version: Application.version.to_s, database: database},
+            {
+              status: database ? "ok" : "unavailable",
+              version: Application.version.to_s,
+              database: database,
+            },
             status: database ? 200 : 503
           )
         end

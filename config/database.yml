@@ -1,5 +1,16 @@
-# ERB is evaluated before YAML parsing. DATABASE_URL, when set, overrides the
-# block for the current environment (and is required in production).
+# ERB is evaluated before YAML parsing. Each environment lists its databases by
+# name; the first is the primary (ActiveRecord::Base). For the current
+# environment, DATABASE_URL overrides the primary and <NAME>_DATABASE_URL any
+# other database (each required in production). A second database:
+#
+#   development:
+#     primary:
+#       <<: *default
+#       database: inventory_development
+#     analytics:
+#       <<: *default
+#       database: inventory_analytics_development
+#       # migrations: db/analytics_migrate, schema: db/analytics_schema.rb
 default: &default
   adapter: postgresql
   encoding: unicode
@@ -10,13 +21,16 @@ default: &default
   password: <%= ENV.fetch("APP_DB_PASSWORD", "") %>
 
 development:
-  <<: *default
-  database: inventory_development
+  primary:
+    <<: *default
+    database: inventory_development
 
 test:
-  <<: *default
-  database: inventory_test
+  primary:
+    <<: *default
+    database: inventory_test
 
 production:
-  <<: *default
-  database: inventory_production
+  primary:
+    <<: *default
+    database: inventory_production

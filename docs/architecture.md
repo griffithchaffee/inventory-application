@@ -16,13 +16,15 @@ and `test/test_helper.rb` require it; nothing else does.
         `Application.dotenv_files`, highest precedence first (dotenv never overwrites an
         already-set variable): `.env.<env>.local`, `.env.local` (not in test), `.env.<env>`, `.env`.
       - `active_support.rb` — only the ActiveSupport pieces the app uses, not all of AS.
-      - `active_record.rb` — `require "active_record"` (Bundler cannot guess the entry point).
+      - `active_record.rb` — `require "active_record"` (Bundler cannot guess the entry point),
+        then `Application.database.configure!` (assigns every database's configuration, so
+        models eager loaded next can call `connects_to`).
       - `zeitwerk.rb` — last (needs AS inflections; eager loads `app/`). Each `app/<layer>/` in
         `ZEITWERK_LAYERS` (controllers, actions, models, queries, services) is pushed as a root
         for `Application::<Layer>`. Reloading is enabled in development; eager load in test and
         production.
    3. `configure` — fills `Application.config` (an `ActiveSupport::OrderedOptions`).
-   4. `database.connect!` — ActiveRecord connects using `config/database.yml` (+ `DATABASE_URL`).
+   4. `database.connect!` — `ActiveRecord::Base` connects to the primary database.
    5. Require `app/router.rb`, then every `app/routes/**/*.rb` (sorted).
 4. `config.ru` freezes `Application::Router` and runs `Router.app`.
 
@@ -87,10 +89,24 @@ delegated `response`, `route_params`, `controller_instance`.
 ## Database
 
 `Application::Database` reads `config/database.yml` (ERB, then YAML with aliases; the `default`
-key is dropped). `DATABASE_URL` is merged into the current env's block only; it is required in
-production. `bin/db` wraps `ActiveRecord::Tasks::DatabaseTasks` (configured by
-`Database#configure_tasks!`). In test, `bin/db migrate` loads `db/schema.rb` instead of running
-migrations, and the test helper loads the schema automatically when it is behind.
+key is dropped). Each environment names its databases (three-tier format; a flat block becomes
+`primary`); the first is the primary, used by `ActiveRecord::Base`. Other databases are reached via
+an abstract model calling `connects_to(database: {writing: Application.database.db_config(:name)})`
+(docs/decisions/0004-multiple-databases.md).
+
+Per database of the current env: `DATABASE_URL` (primary) or `<NAME>_DATABASE_URL` is merged in
+and required in production; migrations live in `db/migrate` or `db/<name>_migrate`
+(`migrations_paths` overrides); the schema is `db/schema.rb` or `db/<name>_schema.rb`.
+
+API: `names`, `primary_name`, `configuration(name)`, `db_config(name)`, `migrations_path(name)`,
+`schema_path(name)`, `with_pool(name) { |pool| }` (temporarily points `ActiveRecord::Base` at that
+database; bin/db and test setup only), `load_schema!(name)`, `needs_migration?(name)`,
+`available?` (every connected pool). `name` defaults to the primary.
+
+`bin/db` wraps `ActiveRecord::Tasks::DatabaseTasks` (configured by `Database#configure_tasks!`)
+and acts on every database, or one with `--database NAME`. In test, `bin/db migrate` loads the
+schemas instead of running migrations, and the test helper loads each schema automatically when
+it is behind. Each test runs inside one rolled-back transaction per connected database.
 
 ## Tests
 

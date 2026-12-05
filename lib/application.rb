@@ -6,7 +6,7 @@ require("securerandom")
 
 require_relative("application/version")
 require_relative("application/environment")
-require_relative("application/paths")
+require_relative("application/path")
 require_relative("application/database")
 
 # Root namespace for every app constant. Holds process-wide state behind
@@ -45,7 +45,11 @@ module Application
     end
 
     def paths
-      @paths ||= Paths.new(root: root)
+      @paths ||= Path.new(root: root, only: %w[ app lib config db ]).tap do |paths|
+        paths.app.root.children.select(&:directory?).each do |child|
+          paths.tree[child.basename.to_s] = paths.app.send(child.basename.to_s)
+        end
+      end
     end
 
     def logger
@@ -76,6 +80,7 @@ module Application
     def boot!
       return self if booted?
 
+      require_relative("gems/active_support")
       require_sorted(paths.lib.join("ruby"))
       require_sorted(paths.lib.join("roda", "plugins"))
       require(paths.lib.join("gems", "setup").to_s)
@@ -97,10 +102,12 @@ module Application
     # already set, so real ENV beats every file. .env.local is skipped in test
     # so a developer's overrides cannot change test results.
     def dotenv_files
-      files = [".env.#{env}.local"]
-      files << ".env.local" unless env.test?
-      files.push(".env.#{env}", ".env")
-      files.map { |file| root.join(file).to_s }
+      files = []
+      files << ".env.#{env}.local"
+      files << ".env.#{env}"
+      files << ".env.local"
+      files << ".env"
+      files.map { |file| paths.config.join(file).to_s }
     end
 
     private
