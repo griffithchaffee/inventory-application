@@ -33,7 +33,7 @@ module Application
       other.to_s == name
     end
 
-  private
+    private
 
     attr_writer(:name)
   end

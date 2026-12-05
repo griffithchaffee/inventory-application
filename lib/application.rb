@@ -45,7 +45,7 @@ module Application
     end
 
     def paths
-      @paths ||= Path.new(root: root, only: %w[ app lib config db ]).tap do |paths|
+      @paths ||= Path.new(root: root, only: %w[app lib config db]).tap do |paths|
         paths.app.root.children.select(&:directory?).each do |child|
           paths.tree[child.basename.to_s] = paths.app.send(child.basename.to_s)
         end

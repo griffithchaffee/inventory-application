@@ -12,7 +12,7 @@ module Application
             {
               status: database ? "ok" : "unavailable",
               version: Application.version.to_s,
-              database: database,
+              database: database
             },
             status: database ? 200 : 503
           )
