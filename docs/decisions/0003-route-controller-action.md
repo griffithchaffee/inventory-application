@@ -15,5 +15,5 @@ Roda routes are blocks in one class. Large route blocks become hard to test and 
 
 ## Consequences
 - Actions are small, individually testable objects constructed with `request:`.
-- `app/router.rb` and `app/routes/` are required, not autoloaded; the router is frozen, so route
+- `lib/roda/router.rb` and `app/routes/` are required, not autoloaded; the router is frozen, so route
   changes need a restart (`bin/dev` handles it).

@@ -72,30 +72,27 @@ module Application
       @loader ||= Zeitwerk::Loader.new
     end
 
-    def booted?
-      @booted == true
-    end
-
     # The boot sequence (docs/architecture.md). Idempotent.
     def boot!
-      return self if booted?
+      return self if @booted
 
       require_relative("gems/active_support")
       require_sorted(paths.lib.join("ruby"))
       require_sorted(paths.lib.join("roda", "plugins"))
       require(paths.lib.join("gems", "setup").to_s)
 
-      configure
+      require(paths.config.join("application").to_s)
+
       database.connect!
-      require(paths.app.join("router").to_s)
+      require(paths.lib.join("roda", "router").to_s)
 
       require_sorted(paths.routes)
-      booted!
-    end
-
-    def booted!
       @booted = true
       self
+    end
+
+    def booted?
+      @booted
     end
 
     # Highest precedence first; dotenv never overwrites a variable that is
@@ -112,15 +109,6 @@ module Application
     end
 
     private
-
-    def configure
-      config.cache_templates = !env.development?
-      config.cache_views = env.production? || ENV.fetch("APP_CACHE_VIEWS", "0") == "1"
-      config.session_secret = env.production? ? ENV.fetch("APP_SESSION_SECRET") : ENV.fetch("APP_SESSION_SECRET") {
-        SecureRandom.hex(64)
-      }
-      config.show_backtraces = env.development?
-    end
 
     def require_sorted(directory)
       Dir.glob(directory.join("**", "*.rb").to_s).sort.each { |file| require(file) }

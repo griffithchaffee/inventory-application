@@ -1,0 +1,127 @@
+# Inventory Application
+
+A Ruby web application for tracking inventory. It is currently a skeleton: it boots, connects to
+PostgreSQL and serves `GET /health`, but has no domain models yet.
+
+> **Keep this README current.** When you add a command, `bin/` script, environment variable,
+> directory, or change how the app is built or run, update this file in the same change. New or
+> changed commands also go in `bin/help`; `test/bin/help_test.rb` fails if a `bin/` script is missing from it.
+
+## Requirements
+
+- Ruby 4.0.5 (see `.ruby-version`)
+- PostgreSQL, by default on `localhost:5432` with user `postgres` and an empty password
+- [rubyfmt](https://github.com/fables-tales/rubyfmt) for formatting
+
+## Getting started
+
+```sh
+bin/setup    # install gems, create and migrate the development and test databases (safe to re-run)
+bin/dev      # start Puma on http://localhost:9292, restarting when app/, lib/ or config/ change
+curl localhost:9292/health
+```
+
+## Common commands
+
+| Command | What it does |
+|---|---|
+| `bin/help` | Print common commands with examples |
+| `bin/setup` | Install gems and prepare the development and test databases |
+| `bin/dev` | Run the server on port 9292 with auto-restart |
+| `bin/console` | IRB with the app booted (`APP_ENV=test bin/console` for another environment) |
+| `bin/test` | Run all tests |
+| `bin/test test/lib` | Run tests under one directory |
+| `bin/test test/lib -n /slugify/` | Run tests whose names match a pattern |
+| `bin/check` | Formatting check + parentheses check + full test suite. **Run before every commit** |
+| `rubyfmt -i <file or dir>` | Format code (pass `bin/` scripts explicitly; they have no extension) |
+| `bin/parens [--fix] [FILE...]` | Report (or add) missing parentheses on method calls with arguments |
+
+### Database
+
+`bin/db` acts on every database in `config/database.yml` unless you pass `--database NAME`.
+
+| Command | What it does |
+|---|---|
+| `bin/db create` / `drop` | Create or drop the databases |
+| `bin/db migrate` | Run pending migrations and dump the schema |
+| `bin/db rollback [N]` | Roll back N migrations (needs `--database` when there are several databases; not available in test) |
+| `bin/db status` | Show migration status |
+| `bin/db seed` | Load `db/seeds.rb`, if present |
+| `bin/db reset` | Drop, recreate, load the schema and seed (no seed in test) |
+| `bin/db prepare` | Create missing databases and load the schema where it is behind |
+| `bin/db new_migration NAME` | Generate a new migration file |
+
+## Tests
+
+- Minitest 6 with Rack::Test. Each test runs in a transaction that is rolled back afterwards.
+- Test files mirror source paths: `lib/ruby/string.rb` → `test/lib/ruby/string_test.rb`.
+- Base classes live in `test/support/`: `TestCase` for unit tests, `RequestTestCase` for HTTP.
+- Minitest 6 has no `stub`; use the `TestCase` helpers `with_singleton_method`, `with_env` and
+  `with_config`.
+- Coverage (SimpleCov) is written to `test/coverage/index.html`.
+
+## Configuration
+
+- `APP_ENV` selects the environment: `development` (default), `test` or `production`. `RACK_ENV`
+  is not used.
+- Environment variables are loaded with dotenv from files in `config/`, highest precedence first:
+  `.env.<env>.local`, `.env.<env>`, `.env.local` (not in test), `.env`. Real environment variables
+  win over all of them, and production reads no `.env` files.
+- `config/.env.example` lists every variable the app reads, with its default. Copy what you need
+  into `config/.env.local`, which git ignores.
+- App-wide settings (`Application.config`) are set in `config/application.rb`.
+
+## How the application is built
+
+**Stack:** Roda 3 on Rack 3, served by Puma; ActiveRecord 8.1 on PostgreSQL (without Rails);
+Zeitwerk autoloading; dotenv; Minitest.
+
+### Request flow
+
+```
+config.ru → config/boot.rb → Application.boot! → Application::Router
+  → app/routes/<name>.rb          matches the path
+  → Controllers::<Name>Controller shared behavior for that group of routes
+  → Actions::<Name>::<Verb>Action one class per route; #render returns the response body
+```
+
+To add an endpoint:
+
+1. Add or edit `app/routes/<name>.rb`, which reopens `Application::Router` with `build_branch("/<name>")`.
+2. Create `app/controllers/<name>_controller.rb` if it doesn't exist.
+3. Add `app/actions/<name>/<verb>_action.rb`.
+4. Add a request test under `test/requests/`.
+
+See `app/routes/health.rb` for a complete example.
+
+### Layout
+
+| Path | Contents |
+|---|---|
+| `app/routes/` | One route file per controller (reopening the router in `lib/roda/router.rb`) |
+| `app/controllers/`, `app/actions/` | Controllers and their per-route action classes |
+| `app/models/`, `app/queries/`, `app/services/` | Domain models, query objects, service objects |
+| `lib/application.rb`, `lib/application/` | Boot sequence, environment, paths, database, version |
+| `lib/gems/` | Setup for each gem that needs a custom require or configuration |
+| `lib/roda/router.rb`, `lib/roda/plugins/` | The Roda router (`Application::Router`) and the Roda plugins written for this app |
+| `lib/ruby/` | Core extensions (for example `String#slugify`) |
+| `config/` | Puma, databases, version, dotenv files, `application.rb` settings |
+| `db/` | Migrations and schema |
+| `test/` | Tests mirroring the source tree, plus `test/support/` |
+| `docs/` | Architecture, conventions and decision records |
+
+Files under `app/<layer>/` are autoloaded: `app/models/item.rb` defines
+`Application::Models::Item`. Don't `require` them.
+
+### Code style
+
+Code is formatted with rubyfmt, and every method call that takes arguments uses parentheses
+(`require("x")`, `attr_reader(:name)`). `bin/check` enforces both. See `docs/conventions.md` for
+the full list of rules.
+
+## Further reading
+
+- `docs/architecture.md`: boot sequence, process-wide state, databases
+- `docs/conventions.md`: style and naming rules
+- `docs/decisions/`: why things are the way they are
+- `CLAUDE.md`: the short version, written for AI coding agents

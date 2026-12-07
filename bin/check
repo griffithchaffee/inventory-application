@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 echo "== rubyfmt"
-rubyfmt --check . bin/console bin/db bin/parens bin/test
+rubyfmt --check . bin/console bin/db bin/help bin/parens bin/test
 
 echo "== parentheses"
 bin/parens

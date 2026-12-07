@@ -23,6 +23,7 @@ Update the "Domain" section below as features land.
 ## Commands
 
 ```sh
+bin/help                          # common commands with examples (keep in step with README)
 bin/setup                         # bundle + create/migrate dev and test databases (idempotent)
 bin/dev                           # puma on :9292 under rerun (restarts on app/lib/config changes)
 bin/console                       # IRB with the app booted (APP_ENV selects env)
@@ -50,7 +51,6 @@ config.ru → config/boot.rb → Application.boot! → Application::Router (froz
 ## Layout (path ⇄ constant is 1:1)
 
 ```
-app/router.rb                      Application::Router < Roda (required, not autoloaded)
 app/routes/<name>.rb               reopen Router; one file per controller (required at boot, sorted)
 app/controllers/<name>_controller.rb   Application::Controllers::<Name>Controller < AbstractController
 app/actions/<name>/<verb>_action.rb    Application::Actions::<Name>::<Verb>Action < AbstractAction
@@ -59,10 +59,12 @@ app/queries/<model>_query.rb       Application::Queries::<Model>Query
 app/services/<thing>.rb            Application::Services::<Thing>
 lib/application.rb                 boot, config, logger, accessors (Application.env/.paths/.database/...)
 lib/application/*.rb               Version, Environment, Paths, Database (required, not autoloaded)
+lib/roda/router.rb                 Application::Router < Roda (required, not autoloaded)
 lib/roda/plugins/*.rb              local Roda plugins (action_dispatch, build_branches, mime_type_to_format_type, response_time)
 lib/ruby/*.rb                      core extensions (Hash#dig!/#fetch!, String#slugify)
 lib/gems/setup.rb                  loads lib/gems/<gem>.rb files in dependency order (required by boot!)
 lib/gems/<gem>.rb                  per-gem requires/config (dotenv, active_support, active_record, zeitwerk)
+config/application.rb              fills Application.config (required by boot! after gem setup)
 config/version.yml                 app version (Application.version)
 db/migrate/, db/schema.rb          primary database migrations; schema is dumped by bin/db migrate, loaded in test
 db/<name>_migrate/, db/<name>_schema.rb  same, for each other database in config/database.yml
@@ -120,6 +122,9 @@ docs/                              architecture.md, conventions.md, decisions/, 
 
 When you learn or decide something future sessions need, update docs in the same change:
 - New command, directory, or rule → this file.
+- New command, `bin/` script, env variable, directory, or change to how the app is run/built → `README.md`
+  (the human-facing onboarding doc), and new/changed commands → `bin/help` (`test/bin/help_test.rb`
+  requires every `bin/` script to appear there).
 - Structural/boot/design change → `docs/architecture.md`.
 - New pattern or naming convention → `docs/conventions.md`.
 - Significant choice with trade-offs → new `docs/decisions/NNNN-title.md`.

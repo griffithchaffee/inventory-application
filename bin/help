@@ -1,0 +1,62 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Prints the common commands with examples. Does not boot the app.
+# Keep this in step with README.md when commands are added or changed.
+$stdout.puts(
+  <<~HELP
+    Inventory application: common commands
+
+    SETUP AND SERVER
+      bin/setup                       Install gems, create and migrate dev + test databases (safe to re-run)
+      bin/dev                         Puma on http://localhost:9292, restarts on app/, lib/, config/ changes
+      bin/console                     IRB with the app booted
+
+        bin/setup
+        bin/dev
+        PORT=3000 bin/dev
+        curl localhost:9292/health
+        APP_ENV=test bin/console
+
+    TESTS AND CHECKS
+      bin/test [PATH...] [OPTIONS]    Run tests (all by default); minitest options go after the paths
+      bin/check                       rubyfmt check + parentheses check + all tests; run before every commit
+      bin/parens [--fix] [FILE...]    Report (or add) missing parentheses on calls with arguments
+      rubyfmt -i PATH                 Format Ruby files (pass extensionless bin/ scripts explicitly)
+
+        bin/test
+        bin/test test/requests/health_test.rb
+        bin/test test/lib -n /slugify/
+        bin/test --seed 1234
+        bin/check
+        bin/parens --fix lib/application.rb
+        rubyfmt -i lib bin/help
+
+    DATABASE (every database in config/database.yml unless --database NAME is given)
+      bin/db create | drop            Create or drop the databases
+      bin/db migrate                  Run pending migrations and dump the schema
+      bin/db rollback [N]             Roll back N migrations (needs --database with several databases; not in test)
+      bin/db status                   Show migration status
+      bin/db seed                     Load db/seeds.rb, if present
+      bin/db reset                    Drop, create, load the schema and seed (no seed in test)
+      bin/db prepare                  Create missing databases, load the schema where it is behind
+      bin/db new_migration NAME       Generate a migration (NAME in snake_case)
+
+        bin/db migrate
+        bin/db status
+        bin/db rollback 2
+        bin/db new_migration create_items
+        APP_ENV=test bin/db reset
+
+    ENVIRONMENT
+      APP_ENV selects the environment: development (default), test, production.
+      Every variable the app reads is listed with its default in config/.env.example;
+      put local overrides in config/.env.local (gitignored).
+
+        APP_LOG_LEVEL=debug bin/dev
+
+    MORE
+      bin/help                        Print this message
+      README.md, docs/architecture.md, docs/conventions.md
+  HELP
+)

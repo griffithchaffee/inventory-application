@@ -23,9 +23,9 @@ and `test/test_helper.rb` require it; nothing else does.
         `ZEITWERK_LAYERS` (controllers, actions, models, queries, services) is pushed as a root
         for `Application::<Layer>`. Reloading is enabled in development; eager load in test and
         production.
-   3. `configure` — fills `Application.config` (an `ActiveSupport::OrderedOptions`).
+   3. Require `config/application.rb` — fills `Application.config` (an `ActiveSupport::OrderedOptions`).
    4. `database.connect!` — `ActiveRecord::Base` connects to the primary database.
-   5. Require `app/router.rb`, then every `app/routes/**/*.rb` (sorted).
+   5. Require `lib/roda/router.rb`, then every `app/routes/**/*.rb` (sorted).
 4. `config.ru` freezes `Application::Router` and runs `Router.app`.
 
 Because the router is frozen, code changes need a process restart; `bin/dev` does this with `rerun`.
@@ -44,7 +44,7 @@ All of it hangs off `Application` accessors (memoized): `root`, `env`, `config`,
 
 ## HTTP
 
-`app/router.rb` loads these plugins:
+`lib/roda/router.rb` loads these plugins:
 
 | Plugin | Source | Purpose |
 |---|---|---|
