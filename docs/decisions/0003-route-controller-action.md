@@ -1,6 +1,6 @@
 # 0003: Route file → controller → one action class per route
 
-Status: accepted (2026-12-04)
+Status: superseded by 0005 for route definition (2026-12-07); controller/action structure still applies
 
 ## Context
 Roda routes are blocks in one class. Large route blocks become hard to test and to share code across.

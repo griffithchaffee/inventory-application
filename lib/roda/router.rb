@@ -2,7 +2,7 @@
 
 module Application
   # The Rack application. Routes live in app/routes/*.rb, which reopen this
-  # class; config.ru freezes it.
+  # class and call define_controller_routes; config.ru freezes it.
   class Router < Roda
     SECURITY_HEADERS = {
       "content-type" => "text/html; charset=utf-8",
@@ -18,9 +18,10 @@ module Application
     plugin(:response_time, logger: Application.logger)
     plugin(:default_headers, SECURITY_HEADERS)
     plugin(:all_verbs)
+    plugin(:method_override)
     plugin(:halt)
-    plugin(:build_branches)
     plugin(:action_dispatch, actions_module: -> { Actions }, controllers_module: -> { Controllers })
+    plugin(:controller_routes)
 
     plugin(:not_found) do
       response["content-type"] = NOT_FOUND_TYPE
@@ -28,7 +29,7 @@ module Application
     end
 
     route do |r|
-      r.hash_branches
+      r.dispatch_routes
     end
   end
 end

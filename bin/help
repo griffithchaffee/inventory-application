@@ -11,12 +11,15 @@ $stdout.puts(
       bin/setup                       Install gems, create and migrate dev + test databases (safe to re-run)
       bin/dev                         Puma on http://localhost:9292, restarts on app/, lib/, config/ changes
       bin/console                     IRB with the app booted
+      bin/routes [FILTER]             Print every route in match order (FILTER: part of a path or controller#action)
 
         bin/setup
         bin/dev
         PORT=3000 bin/dev
         curl localhost:9292/health
         APP_ENV=test bin/console
+        bin/routes
+        bin/routes users#
 
     TESTS AND CHECKS
       bin/test [PATH...] [OPTIONS]    Run tests (all by default); minitest options go after the paths

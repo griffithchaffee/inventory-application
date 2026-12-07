@@ -1,0 +1,51 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Prints every route in match order (the order r.dispatch_routes tries them).
+# An optional argument keeps only routes whose path or controller#action
+# contains it: bin/routes users
+require_relative("../config/boot")
+
+module Application
+  class RoutePrinter
+    HEADER = %w[Verb Path Controller#Action Action\ class].freeze
+    SEPARATOR = "  "
+
+    attr_reader(:routes, :filter)
+
+    def initialize(routes:, filter: nil)
+      self.routes = routes
+      self.filter = filter
+    end
+
+    def to_s
+      rows = [HEADER] +
+        selected_routes.map { |route|
+          [route.verb, route.path, "#{route.controller}##{route.action}", route.action_class.name]
+        }
+      widths = HEADER.each_index.map { |index| rows.map { |row| row[index].length }.max }
+      rows
+        .map { |row| row.each_with_index.map { |cell, index| cell.ljust(widths[index]) }.join(SEPARATOR).rstrip }
+        .join("\n") +
+        "\n"
+    end
+
+    private
+
+    attr_writer(:routes, :filter)
+
+    def selected_routes
+      return routes unless filter
+
+      routes.select { |route| route.path.include?(filter) || "#{route.controller}##{route.action}".include?(filter) }
+    end
+
+    class << self
+      def run(argv:)
+        $stdout.write(new(routes: Router.controller_routes, filter: argv.first).to_s)
+      end
+    end
+  end
+end
+
+Application::RoutePrinter.run(argv: ARGV) if $PROGRAM_NAME == __FILE__

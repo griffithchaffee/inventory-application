@@ -51,8 +51,9 @@ All of it hangs off `Application` accessors (memoized): `root`, `env`, `config`,
 | `response_time` | `lib/roda/plugins` | middleware: `x-request-id` + one log line per request |
 | `default_headers` | Roda | security headers, default `text/html` content type |
 | `all_verbs`, `halt` | Roda | `r.patch`/`r.delete`, `r.halt` |
-| `build_branches` | `lib/roda/plugins` | `build_branch("/a/b")` → nested `hash_branch` |
-| `action_dispatch` | `lib/roda/plugins` | `r.set_controller_class`, `r.set_action_class`, `r.action_instance`, `r.build_rest_actions` |
+| `method_override` | `lib/roda/plugins` | form POST with `_method=patch\|put\|delete` is routed as that verb |
+| `action_dispatch` | `lib/roda/plugins` | `r.set_controller_class`, `r.set_action_class`, `r.action_instance`, `r.route_params` |
+| `controller_routes` | `lib/roda/plugins` | `define_controller_routes` DSL, `r.dispatch_routes`, `Router.controller_routes` |
 | `not_found` | Roda | plain-text 404 |
 
 Available but **not yet wired**: `mime_type_to_format_type` (extension/Accept negotiation, 406).
@@ -66,24 +67,23 @@ computed (required via `APP_SESSION_SECRET` in production).
 # app/routes/health.rb
 module Application
   class Router
-    build_branch("/health") do |r|
-      r.is do
-        r.get do
-          r.set_controller_class(Controllers::HealthController)
-          r.set_action_class(Actions::Health::ShowAction)
-          r.action_instance.render
-        end
-      end
+    define_controller_routes(:health) do
+      get("/health", action: :show)   # Controllers::HealthController, Actions::Health::ShowAction
     end
   end
 end
 ```
 
-For resources, `r.build_rest_actions(namespace: "Items", only: %w[index show])` generates
-index/new/show/edit/create/update/destroy routes, resolving `Controllers::ItemsController` and
-`Actions::Items::<Name>Action`, and sets `r.route_params["id"]`.
+Verbs: `get post put patch delete`. Paths are full and exact (no trailing slash); `:name` segments
+capture into `r.route_params["name"]` (raw, not URL-decoded). The route block calls `r.dispatch_routes`,
+which tries routes for the request's verb in definition order (route files load sorted by name), so
+list `/users/new` before `/users/:id`. No match returns nil → 404. Controller and action classes are
+resolved when the route is defined, so a missing class fails at boot. A controller's routes need not
+share a prefix (`get("/errors/user_not_found", action: :user_not_found)`). `Router.controller_routes`
+lists every route (verb, path, controller, action, classes). See `docs/decisions/0005-controller-routes-dsl.md`.
 
 `Actions::AbstractAction#render` returns the body. Helpers: `render_json(payload, status:)`,
+`render_html(body, status:)`, `render_redirect(location, status: 303)`, `escape_html(value)`,
 delegated `response`, `route_params`, `controller_instance`.
 
 ## Database

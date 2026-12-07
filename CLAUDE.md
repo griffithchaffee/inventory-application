@@ -27,6 +27,7 @@ bin/help                          # common commands with examples (keep in step 
 bin/setup                         # bundle + create/migrate dev and test databases (idempotent)
 bin/dev                           # puma on :9292 under rerun (restarts on app/lib/config changes)
 bin/console                       # IRB with the app booted (APP_ENV selects env)
+bin/routes [FILTER]               # every route in match order: verb, path, controller#action, action class
 bin/test                          # all tests; bin/test test/lib -n /slugify/ for a subset
 bin/check                         # rubyfmt --check + bin/parens + tests: run before every commit
 bin/parens [--fix] [FILE...]      # report (or add) missing parentheses on calls with arguments
@@ -42,16 +43,16 @@ rubyfmt -i <file/directory>       # format; `.` skips extensionless bin/ scripts
 ```
 config.ru → config/boot.rb → Application.boot! → Application::Router (frozen)
   ResponseTime middleware (x-request-id, one log line per request)
-  → route block: r.hash_branches
-  → app/routes/<name>.rb: build_branch("/<name>") { |r| ... }
-  → r.set_controller_class(Controllers::XController); r.set_action_class(Actions::X::ShowAction)
-  → r.action_instance.render   # return value is the response body
+  → route block: r.dispatch_routes   # first route matching verb + full path wins
+  → app/routes/<name>.rb: define_controller_routes(:<name>) { get("/<name>/:id", action: :show) }
+  → Controllers::<Name>Controller + Actions::<Name>::ShowAction (resolved at boot)
+  → action_instance.render   # return value is the response body
 ```
 
 ## Layout (path ⇄ constant is 1:1)
 
 ```
-app/routes/<name>.rb               reopen Router; one file per controller (required at boot, sorted)
+app/routes/<name>.rb               reopen Router, define_controller_routes(:<name>); one file per controller
 app/controllers/<name>_controller.rb   Application::Controllers::<Name>Controller < AbstractController
 app/actions/<name>/<verb>_action.rb    Application::Actions::<Name>::<Verb>Action < AbstractAction
 app/models/<model>.rb              Application::Models::<Model>
@@ -60,7 +61,7 @@ app/services/<thing>.rb            Application::Services::<Thing>
 lib/application.rb                 boot, config, logger, accessors (Application.env/.paths/.database/...)
 lib/application/*.rb               Version, Environment, Paths, Database (required, not autoloaded)
 lib/roda/router.rb                 Application::Router < Roda (required, not autoloaded)
-lib/roda/plugins/*.rb              local Roda plugins (action_dispatch, build_branches, mime_type_to_format_type, response_time)
+lib/roda/plugins/*.rb              local Roda plugins (action_dispatch, controller_routes, method_override, mime_type_to_format_type, response_time)
 lib/ruby/*.rb                      core extensions (Hash#dig!/#fetch!, String#slugify)
 lib/gems/setup.rb                  loads lib/gems/<gem>.rb files in dependency order (required by boot!)
 lib/gems/<gem>.rb                  per-gem requires/config (dotenv, active_support, active_record, zeitwerk)

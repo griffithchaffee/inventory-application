@@ -8,6 +8,7 @@ module Application
     # #render, whose return value is the response body.
     class AbstractAction
       JSON_CONTENT_TYPE = "application/json; charset=utf-8"
+      HTML_CONTENT_TYPE = "text/html; charset=utf-8"
 
       attr_reader(:request)
 
@@ -29,6 +30,23 @@ module Application
         response.status = status
         response["content-type"] = JSON_CONTENT_TYPE
         JSON.generate(payload)
+      end
+
+      def render_html(body, status: 200)
+        response.status = status
+        response["content-type"] = HTML_CONTENT_TYPE
+        body
+      end
+
+      # 303 so the browser follows a form POST/PATCH/DELETE with a GET.
+      def render_redirect(location, status: 303)
+        response.status = status
+        response["location"] = location
+        ""
+      end
+
+      def escape_html(value)
+        Rack::Utils.escape_html(value.to_s)
       end
     end
   end

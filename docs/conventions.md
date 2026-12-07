@@ -47,7 +47,7 @@ Reference file for style: `lib/application/version.rb`.
 | Service | `app/services/stock_counter.rb` | `Services::StockCounter` |
 | Base classes | `abstract_<kind>.rb` | `Controllers::AbstractController`, `Actions::AbstractAction` |
 
-REST action names: `index new show edit create update destroy` (what `build_rest_actions` expects).
+REST action names: `index new show edit create update destroy` (`action: :index`, ... in `define_controller_routes`).
 
 ## Tests
 

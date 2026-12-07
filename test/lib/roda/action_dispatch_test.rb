@@ -11,15 +11,27 @@ module Application
 
     module FakeActions
       module Widgets
-        %w[Index New Show Edit Create Update Destroy].each do |name|
-          const_set(
-            "#{name}Action",
-            Class.new(Actions::AbstractAction) do
-              define_method(:render) {
-                "#{name} #{route_params["id"]} #{controller_instance.class.name.demodulize}".strip
-              }
-            end
-          )
+        class ShowAction < Actions::AbstractAction
+          def render
+            "Show #{route_params["id"]} #{controller_instance.class.name.demodulize}"
+          end
+        end
+
+        class ErrorAction < Actions::AbstractAction
+          attr_reader(:message)
+
+          def initialize(request:, message:)
+            super(request: request)
+            self.message = message
+          end
+
+          def render
+            "Error #{message}"
+          end
+
+          private
+
+          attr_writer(:message)
         end
       end
     end
@@ -27,47 +39,45 @@ module Application
     def app
       @app ||= Class
         .new(Roda) do
-          plugin(:all_verbs)
           plugin(:action_dispatch, actions_module: -> { FakeActions }, controllers_module: -> { FakeControllers })
           route do |r|
-            r.on("widgets") { r.build_rest_actions(namespace: "Widgets", except: %w[destroy]) }
-            r.on("unset") { r.action_instance }
+            r.is("show") do
+              r.route_params["id"] = "7"
+              r.set_controller_class(FakeControllers::WidgetsController)
+              r.set_action_class(FakeActions::Widgets::ShowAction)
+              r.action_instance.render
+            end
+
+            r.is("error") do
+              r.set_action_instance(FakeActions::Widgets::ErrorAction.new(request: r, message: "boom"))
+              "#{r.action_class.name.demodulize} #{r.action_instance.render}"
+            end
+
+            r.is("no_action") { r.action_instance }
+            r.is("no_controller") { r.controller_instance }
           end
         end
         .app
     end
 
-    def test_rest_routes
-      {
-        [:get, "/widgets"] => "Index  WidgetsController",
-        [:get, "/widgets/new"] => "New  WidgetsController",
-        [:post, "/widgets"] => "Create  WidgetsController",
-        [:get, "/widgets/7"] => "Show 7 WidgetsController",
-        [:get, "/widgets/7/edit"] => "Edit 7 WidgetsController",
-        [:patch, "/widgets/7"] => "Update 7 WidgetsController"
-      }.each do |(verb, path), body|
-        public_send(verb, path)
-        assert_equal(body, last_response.body, "#{verb} #{path}")
-      end
+    def test_controller_and_action_render
+      get("/show")
+
+      assert_equal("Show 7 WidgetsController", last_response.body)
     end
 
-    def test_excluded_action_is_not_routed
-      delete("/widgets/7")
+    def test_set_action_instance
+      get("/error")
 
-      assert_equal(404, last_response.status)
+      assert_equal("ErrorAction Error boom", last_response.body)
     end
 
     def test_missing_action_class_raises
-      assert_raises(KeyError) { get("/unset") }
+      assert_raises(KeyError) { get("/no_action") }
     end
 
-    def test_unknown_rest_action_raises
-      roda = Class.new(Roda) do
-        plugin(:action_dispatch, actions_module: -> { FakeActions }, controllers_module: -> { FakeControllers })
-        route { |r| r.build_rest_actions(namespace: "Widgets", only: %w[list]) }
-      end
-
-      assert_raises(ArgumentError) { Rack::MockRequest.new(roda.app).get("/") }
+    def test_missing_controller_class_raises
+      assert_raises(KeyError) { get("/no_controller") }
     end
   end
 end

@@ -29,6 +29,7 @@ curl localhost:9292/health
 | `bin/setup` | Install gems and prepare the development and test databases |
 | `bin/dev` | Run the server on port 9292 with auto-restart |
 | `bin/console` | IRB with the app booted (`APP_ENV=test bin/console` for another environment) |
+| `bin/routes [FILTER]` | Print every route in match order; `bin/routes users` keeps routes whose path or `controller#action` contains `users` |
 | `bin/test` | Run all tests |
 | `bin/test test/lib` | Run tests under one directory |
 | `bin/test test/lib -n /slugify/` | Run tests whose names match a pattern |
@@ -87,9 +88,10 @@ config.ru → config/boot.rb → Application.boot! → Application::Router
 
 To add an endpoint:
 
-1. Add or edit `app/routes/<name>.rb`, which reopens `Application::Router` with `build_branch("/<name>")`.
+1. Add or edit `app/routes/<name>.rb`, which reopens `Application::Router` and lists routes in
+   `define_controller_routes(:<name>) { get("/<name>/:id", action: :show) }`.
 2. Create `app/controllers/<name>_controller.rb` if it doesn't exist.
-3. Add `app/actions/<name>/<verb>_action.rb`.
+3. Add `app/actions/<name>/<action>_action.rb` for each `action:`.
 4. Add a request test under `test/requests/`.
 
 See `app/routes/health.rb` for a complete example.
