@@ -1,7 +1,8 @@
 #!/usr/bin/env ruby
+# frozen_string_literal: true
 
 # load gems
-app_root = File.expand_path("../..",  __FILE__)
+app_root = File.expand_path("../..", __FILE__)
 if !ENV["RUBYOPT"].to_s.include?("--enable-frozen-string-literal")
   exec("RUBYOPT=--enable-frozen-string-literal #{app_root}/bin/firefly_server")
 end
@@ -13,17 +14,17 @@ require("firefly_server")
 # configure server
 server = FireflyServer.new.configure do |config|
   # file watcher
-  config.watch_paths = %w[ app lib bin ].map do |app_dir|
+  config.watch_paths = %w[app lib bin].map do |app_dir|
     "#{app_root}/#{app_dir}"
   end
-  config.ignore_paths = %w[ ].map do |app_dir|
+  config.ignore_paths = %w[].map do |app_dir|
     "#{app_root}/#{app_dir}"
   end
 
   # server
-  config.pid_file     = "#{app_root}/tmp/pids/server.pid"
+  config.pid_file = "#{app_root}/tmp/pids/server.pid"
   config.start_server = "puma --pidfile #{config.pid_file}"
-  config.stop_server  = "pkill -INT -f 'puma'"
+  config.stop_server = "pkill -INT -f 'puma'"
 end
 
 server.start!

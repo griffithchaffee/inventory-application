@@ -4,7 +4,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 echo "== rubyfmt"
-rubyfmt --check . bin/console bin/db bin/help bin/parens bin/test
+# rubyfmt skips extensionless files, so pass the Ruby bin/ scripts (found by shebang) explicitly.
+mapfile -t ruby_scripts < <(grep -l '^#!.*\bruby\b' bin/*)
+rubyfmt --check . "${ruby_scripts[@]}"
 
 echo "== parentheses"
 bin/parens

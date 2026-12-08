@@ -80,7 +80,8 @@ which tries routes for the request's verb in definition order (route files load 
 list `/users/new` before `/users/:id`. No match returns nil → 404. Controller and action classes are
 resolved when the route is defined, so a missing class fails at boot. A controller's routes need not
 share a prefix (`get("/errors/user_not_found", action: :user_not_found)`). `Router.controller_routes`
-lists every route (verb, path, controller, action, classes). See `docs/decisions/0005-controller-routes-dsl.md`.
+lists every route (verb, path, controller, action, classes); `bin/routes [FILTER]` prints it in match
+order (`Application::RoutePrinter`, defined in the script). See `docs/decisions/0005-controller-routes-dsl.md`.
 
 `Actions::AbstractAction#render` returns the body. Helpers: `render_json(payload, status:)`,
 `render_html(body, status:)`, `render_redirect(location, status: 303)`, `escape_html(value)`,

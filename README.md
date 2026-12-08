@@ -1,7 +1,8 @@
 # Inventory Application
 
 A Ruby web application for tracking inventory. It is currently a skeleton: it boots, connects to
-PostgreSQL and serves `GET /health`, but has no domain models yet.
+PostgreSQL and serves `GET /health` plus a stubbed `users` resource (REST routes whose actions
+don't persist anything yet). There are no domain models yet.
 
 > **Keep this README current.** When you add a command, `bin/` script, environment variable,
 > directory, or change how the app is built or run, update this file in the same change. New or
@@ -120,6 +121,23 @@ Files under `app/<layer>/` are autoloaded: `app/models/item.rb` defines
 Code is formatted with rubyfmt, and every method call that takes arguments uses parentheses
 (`require("x")`, `attr_reader(:name)`). `bin/check` enforces both. See `docs/conventions.md` for
 the full list of rules.
+
+## Working with Claude Code
+
+The `.claude/` directory holds shared Claude Code configuration (committed; put personal overrides in
+`.claude/settings.local.json`, which git ignores):
+
+- `settings.json` allows the read-only and check commands (`bin/test`, `bin/check`, `bin/routes`,
+  `git diff`, ...) without a prompt, and registers a hook that runs `rubyfmt -i` and
+  `bin/parens --fix` on every Ruby file Claude writes or edits (`hooks/format_ruby.rb`).
+- `agents/reviewer.md`: a read-only reviewer that checks the current diff against the rules in
+  `CLAUDE.md` that `bin/check` can't enforce, runs `bin/check`, and reports findings by severity.
+- `agents/docs-keeper.md`: updates `CLAUDE.md`, this README, `bin/help` and `docs/` to match the
+  current diff.
+
+Agents don't run on their own. Ask for one in a Claude Code session ("have the reviewer check my
+changes", or type `@reviewer`). To change one, edit its file in `.claude/agents/`. A good order before
+committing: docs-keeper, then reviewer, then `bin/check`.
 
 ## Further reading
 

@@ -1,0 +1,37 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(bin/test)",
+      "Bash(bin/test *)",
+      "Bash(bin/check)",
+      "Bash(bin/routes)",
+      "Bash(bin/routes *)",
+      "Bash(bin/parens)",
+      "Bash(bin/parens *)",
+      "Bash(bin/help)",
+      "Bash(bin/db status)",
+      "Bash(rubyfmt *)",
+      "Bash(git status)",
+      "Bash(git status *)",
+      "Bash(git diff)",
+      "Bash(git diff *)",
+      "Bash(git log)",
+      "Bash(git log *)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format_ruby.rb",
+            "timeout": 30,
+            "statusMessage": "Formatting Ruby"
+          }
+        ]
+      }
+    ]
+  }
+}

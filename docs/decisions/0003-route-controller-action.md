@@ -6,10 +6,11 @@ Status: superseded by 0005 for route definition (2026-12-07); controller/action 
 Roda routes are blocks in one class. Large route blocks become hard to test and to share code across.
 
 ## Decision
-- Each resource has a route file `app/routes/<name>.rb` that reopens `Application::Router` and
-  calls `build_branch("/<name>")`.
-- Each route sets a controller class (shared behavior for the resource) and an action class (one per
-  route) via the local `action_dispatch` plugin, then returns `r.action_instance.render`.
+- Each resource has a route file `app/routes/<name>.rb` that reopens `Application::Router`.
+  (Originally it called `build_branch("/<name>")` and set classes by hand in a Roda routing tree;
+  0005 replaced that with `define_controller_routes`.)
+- Each route resolves a controller class (shared behavior for the resource) and an action class (one
+  per route) via the local `action_dispatch` plugin, then returns `r.action_instance.render`.
 - Controllers live in `app/controllers/` (`Controllers::<Name>Controller`); actions live in
   `app/actions/<name>/` (`Actions::<Name>::<Verb>Action`). Both are Zeitwerk roots.
 

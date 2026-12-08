@@ -52,7 +52,8 @@ REST action names: `index new show edit create update destroy` (`action: :index`
 ## Tests
 
 - Path mirrors source: `lib/application/version.rb` → `test/lib/application/version_test.rb`;
-  routes are tested in `test/requests/<name>_test.rb`.
+  routes are tested in `test/requests/<name>_test.rb`. Exception: Roda plugin tests drop the
+  `plugins/` segment (`lib/roda/plugins/response_time.rb` → `test/lib/roda/response_time_test.rb`).
 - `module Application` + `class XTest < TestCase` (`RequestTestCase` for rack-test).
 - Helpers on `TestCase`: `with_singleton_method(obj, :name, -> { value }) { }` (Minitest 6
   removed `#stub`), `with_env(KEY: "v") { }` (nil unsets), `with_config(key: v) { }`, `in_tmpdir { |dir| }`.

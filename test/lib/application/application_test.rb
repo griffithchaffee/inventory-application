@@ -3,7 +3,7 @@
 module Application
   class ApplicationTest < TestCase
     def test_booted
-      assert_predicate(Application, :booted?)
+      assert_same(true, Application.booted?)
       assert_same(Application, Application.boot!)
     end
 

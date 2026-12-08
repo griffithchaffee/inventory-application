@@ -74,7 +74,7 @@ module Application
 
     # The boot sequence (docs/architecture.md). Idempotent.
     def boot!
-      return self if @booted
+      return self if booted?
 
       require_relative("gems/active_support")
       require_sorted(paths.lib.join("ruby"))
@@ -87,12 +87,12 @@ module Application
       require(paths.lib.join("roda", "router").to_s)
 
       require_sorted(paths.routes)
-      @booted = true
+      self.booted = true
       self
     end
 
     def booted?
-      @booted
+      booted == true
     end
 
     # Highest precedence first; dotenv never overwrites a variable that is
@@ -109,6 +109,8 @@ module Application
     end
 
     private
+
+    attr_accessor(:booted)
 
     def require_sorted(directory)
       Dir.glob(directory.join("**", "*.rb").to_s).sort.each { |file| require(file) }

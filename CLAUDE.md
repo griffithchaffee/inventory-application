@@ -4,7 +4,8 @@ Primary context for LLM agents. Read this first; open `docs/` only when the task
 
 ## Project
 
-Inventory application. Status: skeleton only — boots, serves `GET /health`, no domain models yet.
+Inventory application. Status: skeleton — boots, serves `GET /health` and a stubbed `users` resource
+(7 REST routes, no model yet).
 Update the "Domain" section below as features land.
 
 ## Stack
@@ -59,7 +60,7 @@ app/models/<model>.rb              Application::Models::<Model>
 app/queries/<model>_query.rb       Application::Queries::<Model>Query
 app/services/<thing>.rb            Application::Services::<Thing>
 lib/application.rb                 boot, config, logger, accessors (Application.env/.paths/.database/...)
-lib/application/*.rb               Version, Environment, Paths, Database (required, not autoloaded)
+lib/application/*.rb               Version, Environment, Path, Database (required, not autoloaded)
 lib/roda/router.rb                 Application::Router < Roda (required, not autoloaded)
 lib/roda/plugins/*.rb              local Roda plugins (action_dispatch, controller_routes, method_override, mime_type_to_format_type, response_time)
 lib/ruby/*.rb                      core extensions (Hash#dig!/#fetch!, String#slugify)
@@ -73,6 +74,10 @@ test/<mirror of source path>_test.rb, test/support/  TestCase, RequestTestCase, 
 test/coverage/                     SimpleCov output (gitignored)
 config/.env.example                every environment variable the app reads, with defaults
 docs/                              architecture.md, conventions.md, decisions/, new_project_prompt.md
+bin/pry, bin/firefly_server       personal dev tools (pry with the app booted; alternative auto-restart server), deliberately not in bin/help
+.claude/settings.json              shared Claude Code permissions + hooks (per-user overrides: settings.local.json, gitignored)
+.claude/hooks/format_ruby.rb       PostToolUse hook: rubyfmt -i + bin/parens --fix on every Ruby file Claude edits
+.claude/agents/                    subagents: reviewer (read-only rule review of the diff), docs-keeper (updates docs to match the diff)
 ```
 
 ## Rules (follow strictly)
@@ -119,6 +124,12 @@ docs/                              architecture.md, conventions.md, decisions/, 
     messages name the class and list valid options.
   - Keyword arguments for constructors (`new(path:)`, `new(request:)`).
 
+## Agents
+
+- Ruby files you edit are formatted by the hook automatically; still run `bin/check` before committing.
+- Before committing a feature: run the `docs-keeper` agent, then the `reviewer` agent, and fix what it reports.
+- Agents run only when invoked (by name, `@reviewer`, or when their description matches the task); nothing runs them on commit.
+
 ## Keeping context current (mandatory)
 
 When you learn or decide something future sessions need, update docs in the same change:
@@ -134,7 +145,10 @@ When you learn or decide something future sessions need, update docs in the same
 
 ## Domain
 
-_None yet._ Add one line per model/concept: `Models::X` — purpose, key relations.
+No models yet. Add one line per model/concept: `Models::X` — purpose, key relations.
+
+- `users` (routes/controller/actions only) — REST scaffold; actions are stubs (index returns
+  `users: []`, create/update/destroy only redirect). Replace when `Models::User` lands.
 
 ## Local environment notes
 

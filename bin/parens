@@ -12,7 +12,8 @@ module Application
   class ParenthesisChecker < Prism::Visitor
     IDENTIFIER = /\A[a-zA-Z_]\w*[?!]?\z/
     EXEMPT = %i[raise].freeze
-    DEFAULT_FILES = %w[*.rb *.ru Gemfile bin/console bin/db bin/parens bin/test].freeze
+    DEFAULT_FILES = %w[*.rb *.ru Gemfile bin/*].freeze
+    RUBY_SHEBANG = /\A#!.*\bruby\b/
     IGNORED_FILES = %w[db/schema.rb].freeze
 
     attr_reader(:source, :offenses)
@@ -93,7 +94,14 @@ module Application
       def default_files
         root = File.expand_path("..", __dir__)
         listed = IO.popen(["git", "-C", root, "ls-files", "-co", "--exclude-standard", *DEFAULT_FILES], &:read)
-        (listed.split("\n") - IGNORED_FILES).map { |file| File.join(root, file) }
+        (listed.split("\n") - IGNORED_FILES).map { |file| File.join(root, file) }.select { |file| ruby_file?(file) }
+      end
+
+      # Extensionless scripts (bin/*) count only when their shebang runs Ruby.
+      def ruby_file?(file)
+        return true unless File.extname(file).empty? && File.basename(file) != "Gemfile"
+
+        File.open(file, &:gets).to_s.match?(RUBY_SHEBANG)
       end
     end
   end
