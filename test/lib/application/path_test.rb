@@ -51,6 +51,21 @@ module Application
       end
     end
 
+    def test_directory_reader_rejects_arguments
+      in_tmpdir do |root|
+        root.join("config").mkpath
+
+        assert_raises(NoMethodError) { Path.new(root: root).config("extra") }
+      end
+    end
+
+    def test_writers_are_private
+      in_tmpdir do |root|
+        refute_respond_to(Path.new(root: root), :root=)
+        refute_respond_to(Path.new(root: root), :tree=)
+      end
+    end
+
     def test_application_paths
       paths = Application.paths
 

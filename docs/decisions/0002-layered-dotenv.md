@@ -7,7 +7,8 @@ A single gitignored `.env` gives no shared defaults. We want committed, non-secr
 per environment plus private per-machine overrides.
 
 ## Decision
-Outside production, `Application.boot!` calls `Dotenv.load` with (highest precedence first):
+Outside production, `lib/gems/dotenv.rb` (loaded by `Application.boot!` via `lib/gems/setup.rb`)
+calls `Dotenv.load` with `Application.dotenv_files` (highest precedence first):
 `config/.env.<env>.local`, `config/.env.<env>`, `config/.env.local`, `config/.env`. Missing files are skipped. dotenv never
 overwrites a variable that is already set, so real ENV beats every file. `.env.local` is skipped in
 test so developer overrides cannot change test results. `.env` and `.env.<env>` are committed;

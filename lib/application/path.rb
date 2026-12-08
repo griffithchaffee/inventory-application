@@ -5,10 +5,7 @@ module Application
   # directory directly under app/ (Application.paths.views, .config, ...).
   # Built once, on first access: directories created later are not listed.
   class Path
-
-    attr_accessor(:root, :tree)
-
-    #delegate(*%w[ join ], to: :root)
+    attr_reader(:root, :tree)
 
     def initialize(root:, only: [])
       self.root = Pathname.new(root)
@@ -26,7 +23,8 @@ module Application
     end
 
     def method_missing(name, *args)
-      return tree.send(name) if tree.key?(name)
+      return tree[name] if args.empty? && tree.key?(name)
+
       super
     end
 
@@ -38,5 +36,8 @@ module Application
       [:@root]
     end
 
+    private
+
+    attr_writer(:root, :tree)
   end
 end
