@@ -16,23 +16,6 @@ module Application
             "Show #{route_params["id"]} #{controller_instance.class.name.demodulize}"
           end
         end
-
-        class ErrorAction < Actions::AbstractAction
-          attr_reader(:message)
-
-          def initialize(request:, message:)
-            super(request: request)
-            self.message = message
-          end
-
-          def render
-            "Error #{message}"
-          end
-
-          private
-
-          attr_writer(:message)
-        end
       end
     end
 
@@ -48,11 +31,6 @@ module Application
               r.action_instance.render
             end
 
-            r.is("error") do
-              r.set_action_instance(FakeActions::Widgets::ErrorAction.new(request: r, message: "boom"))
-              "#{r.action_class.name.demodulize} #{r.action_instance.render}"
-            end
-
             r.is("no_action") { r.action_instance }
             r.is("no_controller") { r.controller_instance }
           end
@@ -64,12 +42,6 @@ module Application
       get("/show")
 
       assert_equal("Show 7 WidgetsController", last_response.body)
-    end
-
-    def test_set_action_instance
-      get("/error")
-
-      assert_equal("ErrorAction Error boom", last_response.body)
     end
 
     def test_missing_action_class_raises

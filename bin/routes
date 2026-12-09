@@ -1,7 +1,7 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Prints every route in match order (the order r.dispatch_routes tries them).
+# Prints every route in definition order.
 # An optional argument keeps only routes whose path or controller#action
 # contains it: bin/routes users
 require_relative("../config/boot")

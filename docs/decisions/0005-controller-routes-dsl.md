@@ -1,6 +1,6 @@
 # 0005: Route table DSL (define_controller_routes)
 
-Status: accepted (2026-12-07)
+Status: accepted (2026-12-07); matching superseded by 0006
 
 ## Context
 Writing routes as a Roda routing tree (0003) meant 4–6 lines per endpoint (`r.is` → `r.get` →

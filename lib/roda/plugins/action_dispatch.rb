@@ -29,12 +29,6 @@ class Roda
           @action_class = action_class
         end
 
-        # For actions that need constructor arguments beyond request: (errors).
-        def set_action_instance(action_instance)
-          @action_class = action_instance.class
-          @action_instance = action_instance
-        end
-
         def controller_class
           @controller_class ||
             raise(

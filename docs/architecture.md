@@ -75,13 +75,19 @@ end
 ```
 
 Verbs: `get post put patch delete`. Paths are full and exact (no trailing slash); `:name` segments
-capture into `r.route_params["name"]` (raw, not URL-decoded). The route block calls `r.dispatch_routes`,
-which tries routes for the request's verb in definition order (route files load sorted by name), so
-list `/users/new` before `/users/:id`. No match returns nil → 404. Controller and action classes are
+capture into `r.route_params["name"]`, always as the raw `String` (not URL-decoded, no type matching;
+controllers/actions convert, see `docs/decisions/0007-route-params-are-strings.md`). Each route compiles
+into Roda's `hash_branches`/`hash_paths` tables, namespaced by path shape with params written `:`
+(`""`, `/users`, `/users/:`); the route block calls `r.dispatch_routes`, which walks them one segment at
+a time (one hash lookup per segment, independent of route count). At each position a static segment
+wins over a `:param` regardless of definition order (`/users/new` vs `/users/:id`), and there is no
+backtracking once a segment matches. Param names are per route; the same verb on the same shape
+(`/users/:id`, `/users/:user_id`) raises at boot. No match returns nil → 404. Controller and action classes are
 resolved when the route is defined, so a missing class fails at boot. A controller's routes need not
-share a prefix (`get("/errors/user_not_found", action: :user_not_found)`). `Router.controller_routes`
-lists every route (verb, path, controller, action, classes); `bin/routes [FILTER]` prints it in match
-order (`Application::RoutePrinter`, defined in the script). See `docs/decisions/0005-controller-routes-dsl.md`.
+share a prefix (`get("/profile", action: :profile)` in the users routes). `Router.controller_routes`
+lists every route (verb, path, controller, action, classes) for listing only; `bin/routes [FILTER]` prints
+it in definition order (`Application::RoutePrinter`, defined in the script). See
+`docs/decisions/0005-controller-routes-dsl.md` and `0006-hash-routed-controller-routes.md`.
 
 `Actions::AbstractAction#render` returns the body. Helpers: `render_json(payload, status:)`,
 `render_html(body, status:)`, `render_redirect(location, status: 303)`, `escape_html(value)`,

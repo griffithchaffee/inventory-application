@@ -44,7 +44,7 @@ rubyfmt -i <file/directory>       # format; `.` skips extensionless bin/ scripts
 ```
 config.ru → config/boot.rb → Application.boot! → Application::Router (frozen)
   ResponseTime middleware (x-request-id, one log line per request)
-  → route block: r.dispatch_routes   # first route matching verb + full path wins
+  → route block: r.dispatch_routes   # Roda hash_branches/hash_paths, one lookup per segment; static beats :param
   → app/routes/<name>.rb: define_controller_routes(:<name>) { get("/<name>/:id", action: :show) }
   → Controllers::<Name>Controller + Actions::<Name>::ShowAction (resolved at boot)
   → action_instance.render   # return value is the response body

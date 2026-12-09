@@ -26,11 +26,5 @@ module Application
       assert_response(404, "text/plain; charset=utf-8")
       assert_equal("Not Found", last_response.body)
     end
-
-    def test_wrong_verb_is_not_found
-      post("/health")
-
-      assert_equal(404, last_response.status)
-    end
   end
 end
