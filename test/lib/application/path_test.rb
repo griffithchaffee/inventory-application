@@ -59,13 +59,6 @@ module Application
       end
     end
 
-    def test_writers_are_private
-      in_tmpdir do |root|
-        refute_respond_to(Path.new(root: root), :root=)
-        refute_respond_to(Path.new(root: root), :tree=)
-      end
-    end
-
     def test_application_paths
       paths = Application.paths
 

@@ -12,7 +12,7 @@ don't persist anything yet). There are no domain models yet.
 
 - Ruby 4.0.5 (see `.ruby-version`)
 - PostgreSQL, by default on `localhost:5432` with user `postgres` and an empty password
-- [rubyfmt](https://github.com/fables-tales/rubyfmt) for formatting
+- Everything else comes from the bundle, including RuboCop (formatting and style)
 
 ## Getting started
 
@@ -34,9 +34,8 @@ curl localhost:9292/health
 | `bin/test` | Run all tests |
 | `bin/test test/lib` | Run tests under one directory |
 | `bin/test test/lib -n /slugify/` | Run tests whose names match a pattern |
-| `bin/check` | Formatting check + parentheses check + full test suite. **Run before every commit** |
-| `rubyfmt -i <file or dir>` | Format code (pass `bin/` scripts explicitly; they have no extension) |
-| `bin/parens [--fix] [FILE...]` | Report (or add) missing parentheses on method calls with arguments |
+| `bin/check` | Style check (RuboCop) + full test suite. **Run before every commit** |
+| `bundle exec rubocop -a [PATH...]` | Format and fix style, `bin/` scripts included |
 
 ### Database
 
@@ -118,9 +117,23 @@ Files under `app/<layer>/` are autoloaded: `app/models/item.rb` defines
 
 ### Code style
 
-Code is formatted with rubyfmt, and every method call that takes arguments uses parentheses
-(`require("x")`, `attr_reader(:name)`). `bin/check` enforces both. See `docs/conventions.md` for
-the full list of rules.
+Code is formatted and style-checked with RuboCop (`.rubocop.yml`), and every method call that takes
+arguments uses parentheses (`require("x")`, `attr_reader(:name)`). There are no type annotations;
+method comments say what a parameter or result means when the name doesn't (especially when it may
+be nil), and complex methods show example calls:
+
+```ruby
+# Bumps one part and resets the lower ones.
+#
+#   increment!(minor: true)   # 1.2.3 => 1.3.0
+#   increment!(build: true)   # ArgumentError: Application::Version: unknown version parts [:build]; expected [...]
+#
+# params: keyed by PARTS; true adds one, an Integer sets the part
+def increment!(**params)
+```
+
+`bin/check` enforces style and runs the tests. See `docs/conventions.md` ("Ruby style",
+"Method comments and examples") for the full rules.
 
 ## Working with Claude Code
 
@@ -128,8 +141,8 @@ The `.claude/` directory holds shared Claude Code configuration (committed; put 
 `.claude/settings.local.json`, which git ignores):
 
 - `settings.json` allows the read-only and check commands (`bin/test`, `bin/check`, `bin/routes`,
-  `git diff`, ...) without a prompt, and registers a hook that runs `rubyfmt -i` and
-  `bin/parens --fix` on every Ruby file Claude writes or edits (`hooks/format_ruby.rb`).
+  `git diff`, ...) without a prompt, and registers a hook that runs `rubocop -a` on every Ruby
+  file Claude writes or edits (`hooks/format_ruby.rb`).
 - `agents/reviewer.md`: a read-only reviewer that checks the current diff against the rules in
   `CLAUDE.md` that `bin/check` can't enforce, runs `bin/check`, and reports findings by severity.
 - `agents/docs-keeper.md`: updates `CLAUDE.md`, this README, `bin/help` and `docs/` to match the
@@ -143,5 +156,5 @@ committing: docs-keeper, then reviewer, then `bin/check`.
 
 - `docs/architecture.md`: boot sequence, process-wide state, databases
 - `docs/conventions.md`: style and naming rules
-- `docs/decisions/`: why things are the way they are
+- `docs/decisions.md`: the current design decisions, why, and what was rejected
 - `CLAUDE.md`: the short version, written for AI coding agents

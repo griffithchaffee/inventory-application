@@ -20,12 +20,12 @@ class Roda
       DEFAULT_METHODS = %w[PATCH PUT DELETE].freeze
 
       module RequestMethods
+        # scope: the Roda instance
+        # env: the Rack env
         def initialize(scope, env)
           super
           override_request_method
         end
-
-        private
 
         def override_request_method
           return unless env["REQUEST_METHOD"] == "POST" && form_data?
@@ -36,26 +36,30 @@ class Roda
           env[ORIGINAL_METHOD] = env["REQUEST_METHOD"]
           env["REQUEST_METHOD"] = method
         rescue Rack::Utils::InvalidParameterError,
-          Rack::Utils::ParameterTypeError,
-          Rack::QueryParser::ParamsTooDeepError,
-          EOFError
+               Rack::Utils::ParameterTypeError,
+               Rack::QueryParser::ParamsTooDeepError,
+               EOFError
           nil
         end
       end
 
-      class << self
-        def configure(app, methods: DEFAULT_METHODS)
-          methods = methods.map { |method| method.to_s.upcase }
-          unknown = methods - DEFAULT_METHODS
-          if unknown.any?
-            raise(
-              ArgumentError,
-              "#{self}: unknown methods #{unknown.inspect}; expected some of #{DEFAULT_METHODS.inspect}"
-            )
-          end
-
-          app.opts[:method_override_methods] = methods.freeze
+      #   plugin(:method_override)                    # PATCH, PUT and DELETE
+      #   plugin(:method_override, methods: %w[patch]) # only PATCH (case-insensitive)
+      #   plugin(:method_override, methods: %w[GET])   # ArgumentError: unknown methods ["GET"]
+      #
+      # app: the Roda class loading the plugin
+      # methods: a subset of DEFAULT_METHODS
+      def self.configure(app, methods: DEFAULT_METHODS)
+        methods = methods.map { |method| method.to_s.upcase }
+        unknown = methods - DEFAULT_METHODS
+        if unknown.any?
+          raise(
+            ArgumentError,
+            "#{self}: unknown methods #{unknown.inspect}; expected some of #{DEFAULT_METHODS.inspect}"
+          )
         end
+
+        app.opts[:method_override_methods] = methods.freeze
       end
     end
 

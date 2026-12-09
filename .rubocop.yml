@@ -1,0 +1,109 @@
+# RuboCop is this project's formatter and style checker (docs/decisions.md: RuboCop as formatter and style checker).
+# Only the Layout department and the cops below run: each one enforces a rule in CLAUDE.md.
+# `bundle exec rubocop -a` fixes everything it reports; bin/check runs it without -a.
+AllCops:
+  DisabledByDefault: true
+  NewCops: disable
+  SuggestExtensions: false
+  TargetRubyVersion: 4.0
+  Exclude:
+    - db/schema.rb
+    - db/*_schema.rb
+    - log/**/*
+    - tmp/**/*
+    - vendor/**/*
+    - test/coverage/**/*
+
+Layout:
+  Enabled: true
+
+Layout/LineLength:
+  Max: 150
+  AllowedPatterns:
+    - '\A\s*#'
+
+Layout/SpaceInLambdaLiteral:
+  EnforcedStyle: require_space
+
+Layout/SpaceInsideHashLiteralBraces:
+  EnforcedStyle: no_space
+
+Layout/MultilineOperationIndentation:
+  EnforcedStyle: indented
+
+Layout/MultilineMethodCallIndentation:
+  EnforcedStyle: indented
+
+Layout/FirstHashElementIndentation:
+  EnforcedStyle: consistent
+
+Layout/FirstArrayElementIndentation:
+  EnforcedStyle: consistent
+
+Layout/ArgumentAlignment:
+  EnforcedStyle: with_fixed_indentation
+
+Layout/CaseIndentation:
+  EnforcedStyle: end
+
+Layout/EndAlignment:
+  EnforcedStyleAlignWith: variable
+
+# One order for every class/module body (docs/decisions.md: No private sections):
+# mixins, constants, attributes, initialize, instance methods, then def self. class methods.
+Layout/ClassStructure:
+  Enabled: true
+  Categories:
+    module_inclusion:
+      - include
+      - prepend
+      - extend
+    attribute_macros:
+      - attr_accessor
+      - attr_reader
+      - attr_writer
+  ExpectedOrder:
+    - module_inclusion
+    - constants
+    - attribute_macros
+    - initializer
+    - public_methods
+    - public_class_methods
+
+# Parentheses around every call that has arguments, macros included (attr_reader, gem, plugin).
+Style/MethodCallWithArgsParentheses:
+  Enabled: true
+  EnforcedStyle: require_parentheses
+  IgnoreMacros: false
+
+# ...and none on calls without arguments.
+Style/MethodCallWithoutArgsParentheses:
+  Enabled: true
+
+# def self.x, not class << self: one style for class methods, at the bottom of the body.
+Style/ClassMethodsDefinitions:
+  Enabled: true
+  EnforcedStyle: def_self
+
+Style/FrozenStringLiteralComment:
+  Enabled: true
+  EnforcedStyle: always
+
+Style/EndlessMethod:
+  Enabled: true
+  EnforcedStyle: disallow
+
+Style/SingleLineMethods:
+  Enabled: true
+  AllowIfMethodIsEmpty: false
+
+Style/StringLiterals:
+  Enabled: true
+  EnforcedStyle: double_quotes
+
+Style/StringLiteralsInInterpolation:
+  Enabled: true
+  EnforcedStyle: double_quotes
+
+Lint/Syntax:
+  Enabled: true

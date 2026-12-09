@@ -2,8 +2,8 @@
 # frozen_string_literal: true
 
 # Claude Code PostToolUse hook (Edit|Write): formats the Ruby file just written with
-# `rubyfmt -i` and then `bin/parens --fix`. Reads the hook payload as JSON on stdin.
-# Non-Ruby files are skipped. Failures are reported to Claude but never block the edit.
+# `rubocop -a` (.rubocop.yml). Reads the hook payload as JSON on stdin. Non-Ruby files are
+# skipped. Offenses rubocop cannot fix are reported to Claude but never block the edit.
 require("json")
 
 RUBY_NAMES = %w[Gemfile Rakefile config.ru].freeze
@@ -24,13 +24,9 @@ exit(0) unless path && ruby_file?(path)
 root = ENV.fetch("CLAUDE_PROJECT_DIR") { File.expand_path("../..", __dir__) }
 exit(0) unless File.expand_path(path).start_with?("#{root}/")
 
-errors = []
-[["rubyfmt", "-i", path], [File.join(root, "bin/parens"), "--fix", path]].each do |command|
-  output = IO.popen(command, chdir: root, err: [:child, :out], &:read)
-  errors << "#{command.first(2).join(" ")} failed:\n#{output}" unless $?.success?
-end
-
-if errors.any?
-  $stderr.puts(errors.join("\n"))
+command = ["bundle", "exec", "rubocop", "-a", "--format", "quiet", "--force-exclusion", path]
+output = IO.popen(command, chdir: root, err: [:child, :out], &:read)
+unless $?.success?
+  $stderr.puts("rubocop -a #{path} left offenses:\n#{output}")
   exit(2)
 end

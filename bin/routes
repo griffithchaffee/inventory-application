@@ -11,13 +11,20 @@ module Application
     HEADER = %w[Verb Path Controller#Action Action\ class].freeze
     SEPARATOR = "  "
 
-    attr_reader(:routes, :filter)
+    attr_accessor(:routes, :filter)
 
+    # routes: Router.controller_routes
+    # filter: keep routes whose path or controller#action contains it
     def initialize(routes:, filter: nil)
       self.routes = routes
       self.filter = filter
     end
 
+    # One aligned row per route, after a header row:
+    #
+    #   RoutePrinter.new(routes: Router.controller_routes, filter: "users#show").to_s
+    #   # => "Verb  Path        Controller#Action  Action class\n" \
+    #   #    "GET   /users/:id  users#show         Application::Actions::Users::ShowAction\n"
     def to_s
       rows = [HEADER] +
         selected_routes.map { |route|
@@ -30,20 +37,16 @@ module Application
         "\n"
     end
 
-    private
-
-    attr_writer(:routes, :filter)
-
+    # Returns: the routes matching filter (all when there is none)
     def selected_routes
       return routes unless filter
 
       routes.select { |route| route.path.include?(filter) || "#{route.controller}##{route.action}".include?(filter) }
     end
 
-    class << self
-      def run(argv:)
-        $stdout.write(new(routes: Router.controller_routes, filter: argv.first).to_s)
-      end
+    # argv: [FILTER]
+    def self.run(argv:)
+      $stdout.write(new(routes: Router.controller_routes, filter: argv.first).to_s)
     end
   end
 end

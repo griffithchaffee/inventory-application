@@ -66,10 +66,7 @@ module Application
     end
 
     def test_unmatched_path_or_verb_is_not_found
-      [[:get, "/widgets/7/other"], [:get, "/widgets/"], [:get, "/nope"], [:post, "/widgets"], [:patch, "/widgets/7"]].each do |
-          verb,
-          path
-        |
+      [[:get, "/widgets/7/other"], [:get, "/widgets/"], [:get, "/nope"], [:post, "/widgets"], [:patch, "/widgets/7"]].each do |verb, path|
         public_send(verb, path)
         assert_equal(404, last_response.status, "#{verb} #{path}")
       end

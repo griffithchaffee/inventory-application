@@ -17,8 +17,16 @@ module Application
     MIGRATION_NAME = /\A[a-z][a-z0-9_]*\z/
     DATABASE_OPTION = /\A--database(?:=(.*))?\z/
 
-    attr_reader(:command, :arguments, :database_name)
+    attr_accessor(:command, :arguments, :database_name)
 
+    # Splits argv into the command, the --database option and the remaining arguments:
+    #
+    #   DatabaseCli.new(argv: %w[rollback 2 --database analytics])
+    #   # => command "rollback", database_name "analytics", arguments ["2"]
+    #   DatabaseCli.new(argv: %w[migrate --database=analytics])
+    #   # => command "migrate", database_name "analytics", arguments []
+    #
+    # argv: ARGV
     def initialize(argv:)
       arguments = argv.dup
       self.command = arguments.shift
@@ -26,6 +34,7 @@ module Application
       self.arguments = arguments
     end
 
+    # Runs the command, or aborts naming the valid commands or databases.
     def call
       unless COMMANDS.include?(command)
         abort("bin/db: unknown command #{command.inspect}; expected one of #{COMMANDS.join(", ")}")
@@ -57,6 +66,7 @@ module Application
       end
     end
 
+    # Rolls back arguments.first migrations (default 1) on the one selected database.
     def rollback
       if Application.env.test?
         abort("bin/db: rollback is not available in test; edit the migration and run `bin/db reset`")
@@ -103,6 +113,7 @@ module Application
       end
     end
 
+    # Writes db/<database>_migrate/<timestamp>_<name>.rb (db/migrate/ for the primary database).
     def new_migration
       name = arguments.first.to_s
       abort("bin/db: usage: bin/db new_migration create_widgets [--database NAME]") unless name.match?(MIGRATION_NAME)
@@ -124,10 +135,11 @@ module Application
       $stdout.puts("created #{path.relative_path_from(Application.root)}")
     end
 
-    private
-
-    attr_writer(:command, :arguments, :database_name)
-
+    # Removes --database NAME or --database=NAME from arguments (mutating it) and returns NAME.
+    #
+    #   extract_database_name(%w[2 --database analytics])  # => "analytics"; arguments now ["2"]
+    #   extract_database_name(%w[2])                        # => nil
+    #   extract_database_name(%w[--database])               # aborts: --database needs a NAME
     def extract_database_name(arguments)
       index = arguments.index { |argument| argument.match?(DATABASE_OPTION) }
       return unless index
@@ -142,10 +154,12 @@ module Application
       Application.database
     end
 
+    # Returns: ActiveRecord::Tasks::DatabaseTasks
     def tasks
       ActiveRecord::Tasks::DatabaseTasks
     end
 
+    # Returns: the --database one, or every database of the environment
     def database_names
       database_name ? [database_name] : database.names
     end

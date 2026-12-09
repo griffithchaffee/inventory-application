@@ -4,13 +4,12 @@ module Application
   # Loads each database's schema into the test databases when it is behind the
   # migrations.
   module TestDatabase
-    class << self
-      def prepare!
-        database = Application.database
-        database.names.each { |name| database.load_schema!(name) if database.needs_migration?(name) }
-      rescue ActiveRecord::NoDatabaseError
-        abort("A test database does not exist. Run `APP_ENV=test bin/db create` (or bin/setup).")
-      end
+    # Aborts with setup instructions when a test database does not exist.
+    def self.prepare!
+      database = Application.database
+      database.names.each { |name| database.load_schema!(name) if database.needs_migration?(name) }
+    rescue ActiveRecord::NoDatabaseError
+      abort("A test database does not exist. Run `APP_ENV=test bin/db create` (or bin/setup).")
     end
   end
 end

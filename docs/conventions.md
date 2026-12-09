@@ -1,39 +1,73 @@
 # Conventions
 
-Reference file for style: `lib/application/version.rb`.
+Reference file for style and method comments: `lib/application/version.rb`.
 
 ## Ruby style
 
 - `# frozen_string_literal: true` first line of every Ruby file (bin scripts: after the shebang).
-- rubyfmt is the formatter of record (`rubyfmt -i <path>`; `bin/check` verifies). Things it does that
-  look odd but are intended — do not undo them:
-  - Keyword default that shadows a reader gets parens: `def write!(path: self.path())`.
-  - One-line `raise(X, "msg")` becomes `raise X, "msg"`; multi-line `raise(` blocks are kept.
-  - Heredoc passed as an argument is wrapped as `File.write(\n path,\n <<~RUBY ... )`.
-- Parentheses around every method call with arguments, including DSL and macro calls:
+- RuboCop is the formatter and style checker (`.rubocop.yml`; `bundle exec rubocop -a` fixes,
+  `bin/check` verifies). It runs the Layout department plus one cop per rule below; its output is final.
+- Parentheses around every method call with arguments, including DSL and macro calls and `raise`:
   `require("yaml")`, `attr_reader(:name)`, `delegate(:x, to: :y)`, `gem("pg", require: false)`,
-  `group(:test) do`, `plugin(:halt)`, `list.each(&block)`. Calls with no arguments have none:
-  `load!`, `private`, `make_my_diffs_pretty!`. Leave bare `super` bare (it forwards arguments;
-  `super()` does not). Operators and setters (`a + b`, `self.x = y`) are not affected.
-  - Exception: single-line `raise` — rubyfmt always rewrites `raise(X, "m")` to `raise X, "m"`.
-    Multi-line `raise(\n  X,\n  "m"\n)` keeps its parentheses.
-  - `bin/parens` (Prism-based, run by `bin/check`) enforces the rule; `bin/parens --fix` rewrites.
+  `group(:test) do`, `plugin(:halt)`, `list.each(&block)`, `raise(ArgumentError, "msg")`.
+  Calls with no arguments have none: `load!`, `freeze`, `make_my_diffs_pretty!`. Leave bare
+  `super` bare (it forwards arguments; `super()` does not). Operators and setters (`a + b`,
+  `self.x = y`) are not affected. Enforced by `Style/MethodCallWithArgsParentheses`.
 - No endless/single-line methods. Always:
   ```ruby
   def to_s
     name
   end
   ```
-- Class methods in a `class << self` block at the **bottom** of the class/module, after
-  `private` instance methods. Applies to Roda plugin hooks too (`configure`, `load_dependencies`).
-- State through accessors: `attr_reader` (public) + `attr_writer` under `private`, assigned with
-  `self.x = x`. Make the writer public (`attr_accessor`) only when mutation is part of the API
-  (e.g. `Version#major=`, used by `increment!`). Raw `@ivar` is allowed only for `@x ||=`
-  memoization and in Roda request/plugin modules, which are mixed into Roda's own classes.
+- Class methods are `def self.x` (Roda plugin hooks too: `def self.configure`). Never
+  `class << self`: one style for class methods, at the bottom of the body.
+- No `private`, `protected` or `private_class_method` anywhere (decisions.md: No private sections). Every class and
+  module body uses one order, checked by RuboCop's `Layout/ClassStructure`:
+  1. `include` / `prepend` / `extend`
+  2. constants (and nested classes/modules)
+  3. `attr_accessor` / `attr_reader` / `attr_writer`
+  4. `initialize`
+  5. instance methods: public entry points first, the helpers they call after them
+  6. `def self.` class methods
+- State through accessors: one `attr_accessor` per attribute (`attr_reader` when nothing ever
+  writes it), assigned with `self.x = x`. Raw `@ivar` is allowed only for `@x ||=` memoization, in
+  Roda request/plugin modules (mixed into Roda's own classes), and for module-level state in
+  `def self.` methods (`Application.booted?`), which has no accessor without `class << self`.
 - Keyword arguments for constructors and options.
 - Errors: `"#{self.class}: what went wrong; expected/known: #{options.inspect}"`, raised with
   the multi-line `raise(\n  ErrorClass,\n  message\n)` form when long.
 - Constants for regexes/strings used in logic (`MIGRATION_NAME`, `JSON_CONTENT_TYPE`).
+
+## Method comments and examples
+
+No type annotations (no RBS, Steep or Sorbet; decisions.md: No type annotations; method comments and examples). A method's comment says what the
+code and the name don't:
+
+```ruby
+# Prose first: what it does, when it raises.
+#
+#   increment!(minor: true)   # 1.2.3 => 1.3.0 (lower parts reset to 0)
+#   increment!(build: true)   # ArgumentError: Application::Version: unknown version parts [:build]; expected [...]
+#
+# params: keyed by PARTS; true adds one, an Integer sets the part
+# Returns: self, for chaining
+def increment!(**params)
+```
+
+- **Parameters**: `# name: meaning` (`*rest`, `**opts` and `&block` without the sigil) for allowed
+  values, units, shapes, and what nil means. Skip ones the name already explains.
+- **Result**: `# Returns: ...` when it is not obvious: always when it may be nil, is a Hash or
+  Array with a particular shape, or is one of several classes. Name gem classes
+  (`Returns: ActiveRecord::DatabaseConfigurations::HashConfig`).
+- **Attributes and constants**: a comment line above when the name doesn't say what the value is
+  (`# ActiveSupport::OrderedOptions of directory name => Path.`).
+- **Example calls are required for methods with complexity**: options that change behavior,
+  several input shapes, non-obvious return values, or error cases. Show a few real calls with
+  their results (`# =>`) or the error they raise, indented two spaces after `#`, between the prose
+  and the parameter/`Returns:` lines. Skip them for plain getters and one-line methods.
+  Keep examples true: they are read as specification by humans and AI, and nothing checks them,
+  so update them in the same change as the code.
+- Test files (`test/**/*_test.rb`) need none of this; the test name says what it checks.
 
 ## Naming
 

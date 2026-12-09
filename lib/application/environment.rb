@@ -5,11 +5,12 @@ module Application
   class Environment
     NAMES = %w[test development production].freeze
 
-    attr_reader(:name)
+    attr_accessor(:name)
 
+    # name: one of NAMES
     def initialize(name:)
       self.name = name.to_s
-      return if NAMES.include?(self.name())
+      return if NAMES.include?(self.name)
 
       raise(
         ArgumentError,
@@ -17,8 +18,16 @@ module Application
       )
     end
 
-    NAMES.each do |candidate|
-      define_method(:"#{candidate}?") { name == candidate }
+    def test?
+      name == "test"
+    end
+
+    def development?
+      name == "development"
+    end
+
+    def production?
+      name == "production"
     end
 
     def to_s
@@ -29,12 +38,12 @@ module Application
       name.to_sym
     end
 
+    # Equal to another Environment or to its name as a String or Symbol.
+    #
+    #   Application.env == :test    # => true in test
+    #   Application.env == "test"   # => true in test
     def ==(other)
       other.to_s == name
     end
-
-    private
-
-    attr_writer(:name)
   end
 end

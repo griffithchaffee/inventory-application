@@ -33,8 +33,12 @@ class Roda
 
       # self inside define_controller_routes blocks: one method per verb.
       class Builder
-        attr_reader(:router_class, :controller)
+        # The Roda subclass (Application::Router).
+        attr_accessor(:router_class)
+        attr_accessor(:controller)
 
+        # router_class: the Roda class the routes are added to
+        # controller: :users for Controllers::UsersController
         def initialize(router_class:, controller:)
           self.router_class = router_class
           self.controller = controller
@@ -45,20 +49,20 @@ class Roda
             router_class.add_controller_route(controller: controller, verb: verb, path: path, action: action)
           end
         end
-
-        private
-
-        attr_writer(:router_class, :controller)
       end
 
       module ClassMethods
+        # See the module comment for an example. controller is :users for Controllers::UsersController;
+        # the block runs with a Builder as self and calls get("/users", action: :index) and the other verbs.
         def define_controller_routes(controller, &block)
-          raise ArgumentError, "define_controller_routes(#{controller.inspect}) requires a block" unless block
+          raise(ArgumentError, "define_controller_routes(#{controller.inspect}) requires a block") unless block
 
           Builder.new(router_class: self, controller: controller).instance_exec(&block)
         end
 
         # Every route in definition order. Requests never read it.
+        #
+        # Returns: Route values
         def controller_routes
           opts[:controller_routes]
         end
@@ -69,6 +73,11 @@ class Roda
         #   (":id" needs nothing; r.dispatch_routes always tries a param segment)
         #   hash_branch("/users/:", "edit")        → r.dispatch_routes("/users/:/edit")
         #   hash_path("GET /users/:/edit", "")     → route_params {"id" => ...}, render EditAction
+        #
+        # verb: one of VERBS
+        # path: starts with "/"; ":name" segments become route_params["name"]
+        # action: :edit for Actions::<Controller>::EditAction
+        # Returns: the Route added
         def add_controller_route(controller:, verb:, path:, action:)
           path = path.to_s
           unless path.start_with?(SEPARATOR)
@@ -112,13 +121,16 @@ class Roda
           route
         end
 
-        private
-
         # The request's remaining path once every segment has matched: "" for
         # "/users/:id", but "/" for the root route "/" (no segment consumed it).
         #
-        #   add_route_end(route(GET "/users/:id"), "/users/:", ["users", ":id"])
-        #   # => hash_path("GET /users/:", "") { params ["7"] → route_params {"id" => "7"} }
+        # For the Route GET /users/:id (illustration, not a runnable call):
+        #   add_route_end(route, "/users/:", ["users", ":id"])
+        #   # registers hash_path("GET /users/:", ""); its block turns params ["7"] into route_params {"id" => "7"}
+        #
+        # route: a Route
+        # namespace: the path with every :param segment replaced by ":"
+        # segments: the route path split on "/"
         def add_route_end(route, namespace, segments)
           verb_namespace = "#{route.verb} #{namespace}"
           end_of_path = segments.empty? ? SEPARATOR : ""
@@ -142,14 +154,20 @@ class Roda
 
         #   route_class(:actions_module, "Users::EditAction", "app/actions/users/edit_action.rb")
         #   # => Application::Actions::Users::EditAction, or NameError naming the file to add
+        #
+        # module_option: :actions_module or :controllers_module
+        # constant_name: relative to that module
+        # file: the file to name in the error
         def route_class(module_option, constant_name, file)
           constant_module = opts[module_option].call
-          constant_module.const_get(constant_name)
-        rescue NameError
-          raise(
-            NameError,
-            "#{self}: #{constant_module}::#{constant_name} is not defined; add #{file}"
-          )
+          begin
+            constant_module.const_get(constant_name)
+          rescue NameError
+            raise(
+              NameError,
+              "#{self}: #{constant_module}::#{constant_name} is not defined; add #{file}"
+            )
+          end
         end
       end
 
@@ -161,6 +179,9 @@ class Roda
         #   dispatch_routes("/users/:")    hash_branches → "edit"
         #   dispatch_routes("/users/:/edit") hash_paths("GET /users/:/edit") renders
         # Each match halts the request, so a dead end returns nil (404).
+        #
+        # namespace: the matched path so far, :param segments as ":"
+        # Returns: nil when no route matches
         def dispatch_routes(namespace = "")
           hash_paths("#{request_method} #{namespace}")
           hash_branches(namespace)
@@ -177,22 +198,20 @@ class Roda
         end
       end
 
-      class << self
-        def load_dependencies(app)
-          app.plugin(:hash_branches)
-          app.plugin(:hash_paths)
+      def self.load_dependencies(app)
+        app.plugin(:hash_branches)
+        app.plugin(:hash_paths)
+      end
+
+      def self.configure(app)
+        unless app.opts[:actions_module] && app.opts[:controllers_module]
+          raise(
+            ArgumentError,
+            "#{self}: load the action_dispatch plugin (actions_module:, controllers_module:) first"
+          )
         end
 
-        def configure(app)
-          unless app.opts[:actions_module] && app.opts[:controllers_module]
-            raise(
-              ArgumentError,
-              "#{self}: load the action_dispatch plugin (actions_module:, controllers_module:) first"
-            )
-          end
-
-          app.opts[:controller_routes] ||= [].freeze
-        end
+        app.opts[:controller_routes] ||= [].freeze
       end
     end
 

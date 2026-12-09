@@ -19,8 +19,6 @@ module Application
       refute_equal("bad id!", headers["x-request-id"])
     end
 
-    private
-
     def middleware(output = StringIO.new)
       inner = -> (_env) { [200, {}, ["ok"]] }
       Roda::RodaPlugins::ResponseTime::Middleware.new(inner, logger: Logger.new(output))

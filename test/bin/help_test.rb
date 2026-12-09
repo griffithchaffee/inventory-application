@@ -21,8 +21,6 @@ module Application
       scripts.each { |script| assert_includes(output, "bin/#{script}", "bin/help does not mention bin/#{script}") }
     end
 
-    private
-
     def run_help
       Open3.capture2(Application.root.join("bin", "help").to_s)
     end

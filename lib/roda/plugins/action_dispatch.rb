@@ -15,15 +15,18 @@ class Roda
     #   controllers_module: -> { Application::Controllers }
     module ActionDispatch
       module RequestMethods
+        # Path params of the matched route, by name: {"id" => "7"} for /users/:id. Always Strings.
         def route_params
           @route_params ||= {}
         end
 
+        # controller_class: a Controllers::*Controller
         def set_controller_class(controller_class)
           @controller_instance = nil
           @controller_class = controller_class
         end
 
+        # action_class: an Actions::*::*Action
         def set_action_class(action_class)
           @action_instance = nil
           @action_class = action_class
@@ -45,20 +48,22 @@ class Roda
             )
         end
 
+        # Returns: an instance of controller_class
         def controller_instance
           @controller_instance ||= controller_class.new(request: self)
         end
 
+        # Returns: an instance of action_class
         def action_instance
           @action_instance ||= action_class.new(request: self)
         end
       end
 
-      class << self
-        def configure(app, actions_module:, controllers_module:)
-          app.opts[:actions_module] = actions_module
-          app.opts[:controllers_module] = controllers_module
-        end
+      # app: the Roda class loading the plugin
+      # actions_module: called at route definition, after Zeitwerk has loaded app/
+      def self.configure(app, actions_module:, controllers_module:)
+        app.opts[:actions_module] = actions_module
+        app.opts[:controllers_module] = controllers_module
       end
     end
 

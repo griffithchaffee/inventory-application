@@ -1,6 +1,6 @@
 ---
 name: docs-keeper
-description: Updates this project's documentation (CLAUDE.md, README.md, bin/help, docs/architecture.md, docs/conventions.md, docs/decisions/, Domain section) to match the current code changes, per the "Keeping context current" rules. Use after a feature or structural change is written and before committing.
+description: Updates this project's documentation (CLAUDE.md, README.md, bin/help, docs/architecture.md, docs/conventions.md, docs/decisions.md, Domain section) to match the current code changes, per the "Keeping context current" rules. Use after a feature or structural change is written and before committing.
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
 ---
@@ -32,9 +32,8 @@ Read `CLAUDE.md` ("Keeping context current") first; it is the source of truth fo
 | New env variable | `config/.env.example` with its default (enforced by `test/env_example_test.rb`) |
 | Structural, boot or design change | `docs/architecture.md` |
 | New pattern or naming convention | `docs/conventions.md` |
-| Significant choice with trade-offs | new `docs/decisions/NNNN-title.md` (next number; match the format of the existing ones: Status with today's date, Context, Decision, Consequences) |
+| Significant choice with trade-offs | `docs/decisions.md`: add an entry, or edit the existing one in place (Rule, Why, Rejected, Revisit if); a replaced approach moves to its Rejected line with the reason; never keep superseded entries |
 | Domain concept (model, relation) | "Domain" section of `CLAUDE.md`: one line, `Models::X` — purpose, key relations; remove the `_None yet._` placeholder |
-| Lesson useful for bootstrapping other projects | `docs/new_project_prompt.md` |
 
 Also correct any existing doc statement the change made false (for example CLAUDE.md's "Status:
 skeleton only" line once real features land).
@@ -46,7 +45,7 @@ skeleton only" line once real features land).
   README.md is for humans: full sentences.
 - State facts the code supports; do not document plans or guesses.
 - Do not touch sections the change does not affect.
-- `bin/help` is a Ruby file: keep it valid and run `rubyfmt -i bin/help` after editing it.
+- `bin/help` is a Ruby file: keep it valid and run `bundle exec rubocop -a bin/help` after editing it.
 
 ## Verify and report
 

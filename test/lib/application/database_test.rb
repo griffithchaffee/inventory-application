@@ -154,12 +154,10 @@ module Application
 
     def test_unavailable_when_a_database_does_not_answer
       pool = ActiveRecord::Base.connection_pool
-      with_singleton_method(pool, :with_connection, -> (*) { raise ActiveRecord::ConnectionNotEstablished, "down" }) do
+      with_singleton_method(pool, :with_connection, -> (*) { raise(ActiveRecord::ConnectionNotEstablished, "down") }) do
         refute_predicate(Application.database, :available?)
       end
     end
-
-    private
 
     def database(name, path: Application.paths.config.join("database.yml"))
       Database.new(env: Environment.new(name: name), path: path)

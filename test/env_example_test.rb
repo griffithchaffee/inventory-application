@@ -33,8 +33,6 @@ module Application
       )
     end
 
-    private
-
     def referenced_variables
       files = SOURCE_GLOBS.flat_map { |glob| Dir.glob(Application.root.join(glob).to_s) }
 

@@ -5,8 +5,18 @@ module Application
   # directory directly under app/ (Application.paths.views, .config, ...).
   # Built once, on first access: directories created later are not listed.
   class Path
-    attr_reader(:root, :tree)
+    attr_accessor(:root)
+    # ActiveSupport::OrderedOptions of directory name => Path.
+    attr_accessor(:tree)
 
+    # Each child directory of root becomes a Path reachable by name.
+    #
+    #   paths = Path.new(root: "/srv/app", only: %w[app config])
+    #   paths.config               # => Path for /srv/app/config
+    #   paths.config.join("x.yml") # => Pathname /srv/app/config/x.yml
+    #   paths.db                   # NoMethodError: not in only:
+    #
+    # only: child directory names to keep; empty keeps every directory
     def initialize(root:, only: [])
       self.root = Pathname.new(root)
       self.tree = ActiveSupport::OrderedOptions.new
@@ -14,6 +24,7 @@ module Application
         child_name = child.basename.to_s
         next if !child.directory?
         next if only.present? && !only.include?(child_name)
+
         tree[child_name] = self.class.new(root: child)
       end
     end
@@ -22,6 +33,7 @@ module Application
       root.join(...)
     end
 
+    # Returns: the Path for a known directory name
     def method_missing(name, *args)
       return tree[name] if args.empty? && tree.key?(name)
 
@@ -35,9 +47,5 @@ module Application
     def instance_variables_to_inspect
       [:@root]
     end
-
-    private
-
-    attr_writer(:root, :tree)
   end
 end
