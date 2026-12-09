@@ -13,13 +13,11 @@ module Application
   # CLI wrapper around ActiveRecord::Tasks::DatabaseTasks. Output here is the
   # tool's user interface, so it goes to stdout.
   class DatabaseCli
-    COMMANDS = %w[create drop migrate rollback seed reset status prepare new_migration].freeze #: Array[String]
+    COMMANDS = %w[create drop migrate rollback seed reset status prepare new_migration].freeze
     MIGRATION_NAME = /\A[a-z][a-z0-9_]*\z/
     DATABASE_OPTION = /\A--database(?:=(.*))?\z/
 
-    attr_accessor(:command) #: String?
-    attr_accessor(:arguments) #: Array[String]
-    attr_accessor(:database_name) #: String?
+    attr_accessor(:command, :arguments, :database_name)
 
     # Splits argv into the command, the --database option and the remaining arguments:
     #
@@ -28,8 +26,7 @@ module Application
     #   DatabaseCli.new(argv: %w[migrate --database=analytics])
     #   # => command "migrate", database_name "analytics", arguments []
     #
-    # @rbs argv: Array[String] -- ARGV
-    # @rbs return: void
+    # argv: ARGV
     def initialize(argv:)
       arguments = argv.dup
       self.command = arguments.shift
@@ -38,8 +35,6 @@ module Application
     end
 
     # Runs the command, or aborts naming the valid commands or databases.
-    #
-    # @rbs return: void
     def call
       unless COMMANDS.include?(command)
         abort("bin/db: unknown command #{command.inspect}; expected one of #{COMMANDS.join(", ")}")
@@ -50,21 +45,18 @@ module Application
       end
 
       database.configure_tasks!
-      public_send(command.to_s)
+      public_send(command)
     end
 
-    # @rbs return: void
     def create
       each_database { |name| tasks.create(database.db_config(name)) }
     end
 
-    # @rbs return: void
     def drop
       abort("bin/db: refusing to drop the production database") if Application.env.production?
       each_database { |name| tasks.drop(database.db_config(name)) }
     end
 
-    # @rbs return: void
     def migrate
       return load_schema if Application.env.test?
 
@@ -75,8 +67,6 @@ module Application
     end
 
     # Rolls back arguments.first migrations (default 1) on the one selected database.
-    #
-    # @rbs return: void
     def rollback
       if Application.env.test?
         abort("bin/db: rollback is not available in test; edit the migration and run `bin/db reset`")
@@ -91,13 +81,11 @@ module Application
       dump_schema(name)
     end
 
-    # @rbs return: void
     def seed
       seeds = Application.paths.db.join("seeds.rb")
       load(seeds.to_s) if seeds.file?
     end
 
-    # @rbs return: void
     def reset
       drop
       create
@@ -105,7 +93,6 @@ module Application
       seed unless Application.env.test?
     end
 
-    # @rbs return: void
     def status
       each_database do |name|
         $stdout.puts("database: #{name}") if database.names.size > 1
@@ -119,8 +106,6 @@ module Application
     end
 
     # Creates each database if missing and loads its schema when it is behind.
-    #
-    # @rbs return: void
     def prepare
       each_database do |name|
         tasks.create(database.db_config(name)) unless database_exists?(name)
@@ -129,8 +114,6 @@ module Application
     end
 
     # Writes db/<database>_migrate/<timestamp>_<name>.rb (db/migrate/ for the primary database).
-    #
-    # @rbs return: void
     def new_migration
       name = arguments.first.to_s
       abort("bin/db: usage: bin/db new_migration create_widgets [--database NAME]") unless name.match?(MIGRATION_NAME)
@@ -157,9 +140,6 @@ module Application
     #   extract_database_name(%w[2 --database analytics])  # => "analytics"; arguments now ["2"]
     #   extract_database_name(%w[2])                        # => nil
     #   extract_database_name(%w[--database])               # aborts: --database needs a NAME
-    #
-    # @rbs arguments: Array[String]
-    # @rbs return: String?
     def extract_database_name(arguments)
       index = arguments.index { |argument| argument.match?(DATABASE_OPTION) }
       return unless index
@@ -170,41 +150,32 @@ module Application
       value
     end
 
-    # @rbs return: Database
     def database
       Application.database
     end
 
-    # @rbs return: untyped -- ActiveRecord::Tasks::DatabaseTasks
+    # Returns: ActiveRecord::Tasks::DatabaseTasks
     def tasks
       ActiveRecord::Tasks::DatabaseTasks
     end
 
-    # @rbs return: Array[String] -- the --database one, or every database of the environment
+    # Returns: the --database one, or every database of the environment
     def database_names
-      name = database_name
-      name ? [name] : database.names
+      database_name ? [database_name] : database.names
     end
 
-    # @rbs &block: (String name) -> void
-    # @rbs return: void
     def each_database(&block)
       database_names.each(&block)
     end
 
-    # @rbs name: String
-    # @rbs return: void
     def dump_schema(name)
       tasks.dump_schema(database.db_config(name), :ruby)
     end
 
-    # @rbs return: void
     def load_schema
       each_database { |name| database.load_schema!(name) }
     end
 
-    # @rbs name: String
-    # @rbs return: bool
     def database_exists?(name)
       database.with_pool(name) { |pool|
         pool.with_connection { |connection| connection.select_value("SELECT 1") == 1 }

@@ -3,12 +3,11 @@
 module Application
   # The runtime environment, from a closed list. Anything else raises at boot.
   class Environment
-    NAMES = %w[test development production].freeze #: Array[String]
+    NAMES = %w[test development production].freeze
 
-    attr_accessor(:name) #: String
+    attr_accessor(:name)
 
-    # @rbs name: String | Symbol -- one of NAMES
-    # @rbs return: void
+    # name: one of NAMES
     def initialize(name:)
       self.name = name.to_s
       return if NAMES.include?(self.name)
@@ -19,27 +18,22 @@ module Application
       )
     end
 
-    # @rbs return: bool
     def test?
       name == "test"
     end
 
-    # @rbs return: bool
     def development?
       name == "development"
     end
 
-    # @rbs return: bool
     def production?
       name == "production"
     end
 
-    # @rbs return: String
     def to_s
       name
     end
 
-    # @rbs return: Symbol
     def to_sym
       name.to_sym
     end
@@ -48,9 +42,6 @@ module Application
     #
     #   Application.env == :test    # => true in test
     #   Application.env == "test"   # => true in test
-    #
-    # @rbs other: untyped
-    # @rbs return: bool
     def ==(other)
       other.to_s == name
     end

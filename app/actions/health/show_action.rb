@@ -5,7 +5,6 @@ module Application
     module Health
       # GET /health: 200 when the database answers, 503 otherwise.
       class ShowAction < AbstractAction
-        # @rbs return: String -- the response body
         def render
           database = Application.database.available?
           render_json(

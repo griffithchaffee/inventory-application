@@ -10,8 +10,6 @@
       "Bash(bin/db status)",
       "Bash(bundle exec rubocop)",
       "Bash(bundle exec rubocop *)",
-      "Bash(bundle exec steep check)",
-      "Bash(bundle exec steep check *)",
       "Bash(git status)",
       "Bash(git status *)",
       "Bash(git diff)",

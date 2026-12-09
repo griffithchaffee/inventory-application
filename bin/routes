@@ -8,16 +8,13 @@ require_relative("../config/boot")
 
 module Application
   class RoutePrinter
-    HEADER = %w[Verb Path Controller#Action Action\ class].freeze #: Array[String]
+    HEADER = %w[Verb Path Controller#Action Action\ class].freeze
     SEPARATOR = "  "
 
-    # untyped: ControllerRoutes::Route values (Data.define is not typed inline)
-    attr_accessor(:routes) #: Array[untyped]
-    attr_accessor(:filter) #: String?
+    attr_accessor(:routes, :filter)
 
-    # @rbs routes: Array[untyped] -- Router.controller_routes
-    # @rbs filter: String? -- keep routes whose path or controller#action contains it
-    # @rbs return: void
+    # routes: Router.controller_routes
+    # filter: keep routes whose path or controller#action contains it
     def initialize(routes:, filter: nil)
       self.routes = routes
       self.filter = filter
@@ -28,31 +25,26 @@ module Application
     #   RoutePrinter.new(routes: Router.controller_routes, filter: "users#show").to_s
     #   # => "Verb  Path        Controller#Action  Action class\n" \
     #   #    "GET   /users/:id  users#show         Application::Actions::Users::ShowAction\n"
-    #
-    # @rbs return: String
     def to_s
-      # @type var rows: Array[Array[String]]
       rows = [HEADER] +
         selected_routes.map { |route|
           [route.verb, route.path, "#{route.controller}##{route.action}", route.action_class.name]
         }
-      widths = HEADER.each_index.map { |index| rows.map { |row| row[index].length }.max.to_i }
+      widths = HEADER.each_index.map { |index| rows.map { |row| row[index].length }.max }
       rows
         .map { |row| row.each_with_index.map { |cell, index| cell.ljust(widths[index]) }.join(SEPARATOR).rstrip }
         .join("\n") +
         "\n"
     end
 
-    # @rbs return: Array[untyped] -- the routes matching filter (all when there is none)
+    # Returns: the routes matching filter (all when there is none)
     def selected_routes
-      text = filter
-      return routes unless text
+      return routes unless filter
 
-      routes.select { |route| route.path.include?(text) || "#{route.controller}##{route.action}".include?(text) }
+      routes.select { |route| route.path.include?(filter) || "#{route.controller}##{route.action}".include?(filter) }
     end
 
-    # @rbs argv: Array[String] -- [FILTER]
-    # @rbs return: void
+    # argv: [FILTER]
     def self.run(argv:)
       $stdout.write(new(routes: Router.controller_routes, filter: argv.first).to_s)
     end

@@ -5,10 +5,8 @@ module Application
     module Users
       # GET /users
       class IndexAction < AbstractAction
-        # @rbs return: String -- the response body
         def render
-          users = [] #: Array[untyped]
-          render_json({action: "index", users: users})
+          render_json({action: "index", users: []})
         end
       end
     end

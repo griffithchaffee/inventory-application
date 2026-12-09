@@ -29,21 +29,21 @@ module Application
 
   NAME = "inventory"
 
-  ZEITWERK_LAYERS = %w[controllers actions models queries services].freeze #: Array[String]
+  ZEITWERK_LAYERS = %w[controllers actions models queries services].freeze
 
-  # @rbs return: Pathname -- the project root (the directory holding lib/)
+  # Returns: the project root (the directory holding lib/)
   def self.root
-    @root ||= Pathname.new(File.expand_path("..", File.dirname(__FILE__)))
+    @root ||= Pathname.new(File.expand_path("..", __dir__))
   end
 
-  # @rbs return: Environment -- from APP_ENV, default development
+  # Returns: an Environment from APP_ENV (default development)
   def self.env
     @env ||= Environment.new(name: ENV.fetch("APP_ENV", "development"))
   end
 
   # Settings filled by config/application.rb; read as `Application.config.some_key`.
   #
-  # @rbs return: untyped -- ActiveSupport::OrderedOptions
+  # Returns: ActiveSupport::OrderedOptions
   def self.config
     @config ||= ActiveSupport::OrderedOptions.new
   end
@@ -52,8 +52,6 @@ module Application
   #
   #   Application.paths.config.join("database.yml")  # => Pathname .../config/database.yml
   #   Application.paths.routes                       # => Path for app/routes
-  #
-  # @rbs return: Path
   def self.paths
     @paths ||= Path.new(root: root, only: %w[app lib config db]).tap do |paths|
       paths.app.root.children.select(&:directory?).each do |child|
@@ -62,7 +60,7 @@ module Application
     end
   end
 
-  # @rbs return: Logger -- to $stdout at APP_LOG_LEVEL (default info); discards output in test
+  # Returns: a Logger to $stdout at APP_LOG_LEVEL (default info); discards output in test
   def self.logger
     @logger ||= Logger.new(
       env.test? ? File::NULL : $stdout,
@@ -71,24 +69,22 @@ module Application
     )
   end
 
-  # @rbs return: Version -- from config/version.yml
+  # Returns: a Version read from config/version.yml
   def self.version
     @version ||= Version.new(path: paths.config.join("version.yml"))
   end
 
-  # @rbs return: Database -- from config/database.yml for the current environment
+  # Returns: a Database for config/database.yml and the current environment
   def self.database
     @database ||= Database.new(env: env, path: paths.config.join("database.yml"))
   end
 
-  # @rbs return: untyped -- Zeitwerk::Loader for app/<layer>/ (configured by lib/gems/zeitwerk.rb)
+  # Returns: Zeitwerk::Loader for app/<layer>/ (configured by lib/gems/zeitwerk.rb)
   def self.loader
     @loader ||= Zeitwerk::Loader.new
   end
 
   # The boot sequence (docs/architecture.md). Idempotent.
-  #
-  # @rbs return: singleton(Application)
   def self.boot!
     return self if booted?
 
@@ -107,7 +103,6 @@ module Application
     self
   end
 
-  # @rbs return: bool
   def self.booted?
     @booted == true
   end
@@ -121,9 +116,9 @@ module Application
   #   # => [".../config/.env.development.local", ".../config/.env.development",
   #   #     ".../config/.env.local", ".../config/.env"]
   #
-  # @rbs return: Array[String] -- absolute paths, highest precedence first
+  # Returns: absolute path Strings, highest precedence first
   def self.dotenv_files
-    files = [] #: Array[String]
+    files = []
     files << ".env.#{env}.local"
     files << ".env.#{env}"
     files << ".env.local" unless env.test?
@@ -131,8 +126,6 @@ module Application
     files.map { |file| paths.config.join(file).to_s }
   end
 
-  # @rbs directory: Pathname
-  # @rbs return: void
   def self.require_sorted(directory)
     Dir.glob(directory.join("**", "*.rb").to_s).sort.each { |file| require(file) }
   end

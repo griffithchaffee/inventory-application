@@ -1,4 +1,4 @@
-# RuboCop is this project's formatter and style checker (docs/decisions/0009-rubocop-formatter.md).
+# RuboCop is this project's formatter and style checker (docs/decisions.md: RuboCop as formatter and style checker).
 # Only the Layout department and the cops below run: each one enforces a rule in CLAUDE.md.
 # `bundle exec rubocop -a` fixes everything it reports; bin/check runs it without -a.
 AllCops:
@@ -16,11 +16,6 @@ AllCops:
 
 Layout:
   Enabled: true
-
-# Keep `#:` type annotations and `#[...]` type arguments intact (Steep inline types).
-Layout/LeadingCommentSpace:
-  AllowRBSInlineAnnotation: true
-  AllowSteepAnnotation: true
 
 Layout/LineLength:
   Max: 150
@@ -54,7 +49,7 @@ Layout/CaseIndentation:
 Layout/EndAlignment:
   EnforcedStyleAlignWith: variable
 
-# One order for every class/module body (docs/decisions/0010-no-private-sections.md):
+# One order for every class/module body (docs/decisions.md: No private sections):
 # mixins, constants, attributes, initialize, instance methods, then def self. class methods.
 Layout/ClassStructure:
   Enabled: true
@@ -85,7 +80,7 @@ Style/MethodCallWithArgsParentheses:
 Style/MethodCallWithoutArgsParentheses:
   Enabled: true
 
-# def self.x, not class << self: Steep's inline type checking cannot see methods in class << self.
+# def self.x, not class << self: one style for class methods, at the bottom of the body.
 Style/ClassMethodsDefinitions:
   Enabled: true
   EnforcedStyle: def_self

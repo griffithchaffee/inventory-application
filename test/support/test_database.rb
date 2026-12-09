@@ -5,8 +5,6 @@ module Application
   # migrations.
   module TestDatabase
     # Aborts with setup instructions when a test database does not exist.
-    #
-    # @rbs return: void
     def self.prepare!
       database = Application.database
       database.names.each { |name| database.load_schema!(name) if database.needs_migration?(name) }

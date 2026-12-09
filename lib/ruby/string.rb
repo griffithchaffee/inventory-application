@@ -8,8 +8,6 @@ class String
   #
   #   "Hello, World!".slugify    # => "hello-world"
   #   "  Café au lait ".slugify  # => "caf-au-lait" (non-ASCII letters are separators too)
-  #
-  # @rbs return: String
   def slugify
     downcase.gsub(SLUGIFY_SEPARATOR, "-").gsub(SLUGIFY_EDGES, "")
   end

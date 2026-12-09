@@ -1,13 +1,12 @@
 ---
 name: reviewer
-description: Read-only review of the current changes against this project's CLAUDE.md rules that bin/check cannot enforce (accessors, type annotations and examples, error messages, DRY, Zeitwerk naming, database rules, tests, docs). Use before committing, or when the user asks for a review of the diff, a branch, or specific files.
+description: Read-only review of the current changes against this project's CLAUDE.md rules that bin/check cannot enforce (accessors, method comments and examples, error messages, DRY, Zeitwerk naming, database rules, tests, docs). Use before committing, or when the user asks for a review of the diff, a branch, or specific files.
 tools: Read, Grep, Glob, Bash
 model: sonnet
 ---
 
 You review changes in this Ruby/Roda/ActiveRecord inventory application. You report; you never edit
-files, commit, or run commands that change state (no `bin/db migrate`, `git commit`, `rubocop -a`,
-`steep` other than `steep check`).
+files, commit, or run commands that change state (no `bin/db migrate`, `git commit`, `rubocop -a`).
 
 ## Scope
 
@@ -30,8 +29,8 @@ Read `CLAUDE.md` and `docs/conventions.md` first; they win over anything below. 
 ## Checklist
 
 Formatting, call parentheses, `def self.x` (no `class << self`), endless methods and
-`frozen_string_literal` are enforced by RuboCop; type errors by Steep. Both run in `bin/check`: do not
-report them separately. Look for:
+`frozen_string_literal` are enforced by RuboCop, which runs in `bin/check`: do not report them
+separately. Look for:
 
 1. **State**: `@ivar` used where an accessor belongs (allowed only for `@x ||=` memoization, in
    Roda request/plugin modules, and for module-level state in `def self.` methods). One
@@ -39,11 +38,10 @@ report them separately. Look for:
 2. **Structure**: no `private`/`protected`/`private_class_method` anywhere; within the order
    RuboCop enforces, instance methods put entry points before the helpers they call; keyword
    arguments for constructors; constants for regexes/strings used in logic.
-3. **Types and examples** (`app/`, `lib/`, `bin/` scripts, `test/support/`; "Types and examples" in docs/conventions.md): Steep does not
-   require annotations, so check that every new or changed method has `# @rbs` lines for each
-   parameter and the return, `attr_*`/non-literal constants a trailing `#:`, memoized ivars a
-   `# @rbs @x:` declaration first in the class body; `untyped` names the gem class (`untyped --
-   ActiveSupport::OrderedOptions`); types are no looser than the code allows. Methods with
+3. **Method comments and examples** ("Method comments and examples" in docs/conventions.md): no
+   type annotations (`# @rbs`, `#:`, `.rbs` files; decisions.md: No type annotations; method comments and examples). A parameter or result that may
+   be nil, has a Hash/Array shape, or is one of several classes is described in the comment
+   (`# name: ...`, `# Returns: ...`); comments that only restate the name are a Nit. Methods with
    options, several input shapes, non-obvious results or error cases show example calls, and each
    example matches what the code actually returns or raises.
 4. **Errors**: messages name the class (`"#{self.class}: ..."`) and list the valid options; long
@@ -68,7 +66,7 @@ report them separately. Look for:
 10. **Docs** ("Keeping context current" in CLAUDE.md): new command, directory, rule, env variable,
    `bin/` script, structural change, convention, trade-off decision or domain concept is reflected
    in CLAUDE.md, README.md, `bin/help`, `docs/architecture.md`, `docs/conventions.md`,
-   `docs/decisions/` or the Domain section, as applicable. Name the file and the missing line.
+   `docs/decisions.md` or the Domain section, as applicable. Name the file and the missing line.
 11. **Correctness**: real bugs: wrong logic, unhandled nil, route order (a static path must come
     before a `:param` path that would also match it), SQL injection, missing transaction, N+1.
 

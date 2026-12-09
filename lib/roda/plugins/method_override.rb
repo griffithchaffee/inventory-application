@@ -17,18 +17,16 @@ class Roda
     module MethodOverride
       PARAM = "_method"
       ORIGINAL_METHOD = "rack.methodoverride.original_method"
-      DEFAULT_METHODS = %w[PATCH PUT DELETE].freeze #: Array[String]
+      DEFAULT_METHODS = %w[PATCH PUT DELETE].freeze
 
       module RequestMethods
-        # @rbs scope: untyped -- the Roda instance
-        # @rbs env: Hash[String, untyped] -- the Rack env
-        # @rbs return: void
+        # scope: the Roda instance
+        # env: the Rack env
         def initialize(scope, env)
           super
           override_request_method
         end
 
-        # @rbs return: void
         def override_request_method
           return unless env["REQUEST_METHOD"] == "POST" && form_data?
 
@@ -49,9 +47,8 @@ class Roda
       #   plugin(:method_override, methods: %w[patch]) # only PATCH (case-insensitive)
       #   plugin(:method_override, methods: %w[GET])   # ArgumentError: unknown methods ["GET"]
       #
-      # @rbs app: untyped -- the Roda class loading the plugin
-      # @rbs methods: Array[String | Symbol] -- a subset of DEFAULT_METHODS
-      # @rbs return: void
+      # app: the Roda class loading the plugin
+      # methods: a subset of DEFAULT_METHODS
       def self.configure(app, methods: DEFAULT_METHODS)
         methods = methods.map { |method| method.to_s.upcase }
         unknown = methods - DEFAULT_METHODS

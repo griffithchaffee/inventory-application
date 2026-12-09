@@ -76,7 +76,7 @@ end
 
 Verbs: `get post put patch delete`. Paths are full and exact (no trailing slash); `:name` segments
 capture into `r.route_params["name"]`, always as the raw `String` (not URL-decoded, no type matching;
-controllers/actions convert, see `docs/decisions/0007-route-params-are-strings.md`). Each route compiles
+controllers/actions convert, see docs/decisions.md: Route params are strings). Each route compiles
 into Roda's `hash_branches`/`hash_paths` tables, namespaced by path shape with params written `:`
 (`""`, `/users`, `/users/:`); the route block calls `r.dispatch_routes`, which walks them one segment at
 a time (one hash lookup per segment, independent of route count). At each position a static segment
@@ -87,7 +87,7 @@ resolved when the route is defined, so a missing class fails at boot. A controll
 share a prefix (`get("/profile", action: :profile)` in the users routes). `Router.controller_routes`
 lists every route (verb, path, controller, action, classes) for listing only; `bin/routes [FILTER]` prints
 it in definition order (`Application::RoutePrinter`, defined in the script). See
-`docs/decisions/0005-controller-routes-dsl.md` and `0006-hash-routed-controller-routes.md`.
+docs/decisions.md: Route table DSL compiled into Roda hash routing.
 
 `Actions::AbstractAction#render` returns the body. Helpers: `render_json(payload, status:)`,
 `render_html(body, status:)`, `render_redirect(location, status: 303)`, `escape_html(value)`,
@@ -99,7 +99,7 @@ delegated `response`, `route_params`, `controller_instance`.
 key is dropped). Each environment names its databases (three-tier format; a flat block becomes
 `primary`); the first is the primary, used by `ActiveRecord::Base`. Other databases are reached via
 an abstract model calling `connects_to(database: {writing: Application.database.db_config(:name)})`
-(docs/decisions/0004-multiple-databases.md).
+(docs/decisions.md: Multiple databases per environment).
 
 Per database of the current env: `DATABASE_URL` (primary) or `<NAME>_DATABASE_URL` is merged in
 and required in production; migrations live in `db/migrate` or `db/<name>_migrate`
@@ -125,8 +125,6 @@ transaction that is rolled back (`TestCase#run`). SimpleCov writes to `test/cove
 ## Static checks
 
 `bin/check` runs `bundle exec rubocop` (`.rubocop.yml`: Layout plus one cop per style rule; see
-docs/decisions/0009-rubocop-formatter.md), `bundle exec steep check` and the tests. Steep reads the
-inline `# @rbs` comments in `lib/`, `app/`, `bin/db`, `bin/routes` and `test/support/` (`Steepfile`, no `.rbs` files; `lib/ruby`
-and `test/support/request_test_case.rb` excluded, gem calls and
-unknown constants not reported; see docs/decisions/0008-inline-type-annotations.md). Neither tool is
-loaded by the app at runtime.
+docs/decisions.md: RuboCop as formatter and style checker) and the tests. There is no type checker
+(docs/decisions.md: No type annotations; method comments and examples).
+RuboCop is not loaded by the app at runtime.

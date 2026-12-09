@@ -22,21 +22,15 @@ class Roda
       NOT_ACCEPTABLE_BODY = "Not Acceptable"
 
       module RequestMethods
-        # @rbs @mime_type: String?
-        # @rbs @format_type: Symbol?
-        # @rbs @format_instance: untyped -- instance of format_class.call(format_type)
-        # @rbs @view_instance: untyped -- instance of view_class.call(format_type)
-
-        attr_reader(:path_extension) #: String?
+        attr_reader(:path_extension)
 
         # Strips a known extension from PATH_INFO before routing:
         #
         #   GET /users.json  # => path "/users", path_extension "json"
         #   GET /.json       # => path "/", path_extension "json"
         #
-        # @rbs scope: untyped -- the Roda instance
-        # @rbs env: Hash[String, untyped] -- the Rack env
-        # @rbs return: void
+        # scope: the Roda instance
+        # env: the Rack env
         def initialize(scope, env)
           path = env["PATH_INFO"]
           if path && (match = scope.class.opts[:path_extension_regexp].match(path))
@@ -47,7 +41,7 @@ class Roda
           super
         end
 
-        # @rbs return: String -- from the path extension, else the best Accept match, else "*/*"
+        # From the path extension, else the best Accept match, else "*/*".
         def mime_type
           @mime_type ||= if path_extension
             roda_class.opts[:extension_to_mime_type].fetch(path_extension)
@@ -57,15 +51,12 @@ class Roda
         end
 
         # :html, :json, ... or nil when the request cannot be served.
-        #
-        # @rbs return: Symbol?
         def format_type
           return @format_type if defined?(@format_type)
 
           @format_type = env[ENV_FORMAT_TYPE] = roda_class.opts[:mime_type_to_format_type][mime_type]
         end
 
-        # @rbs return: Symbol
         def format_type!
           format_type ||
             raise(
@@ -74,7 +65,7 @@ class Roda
             )
         end
 
-        # @rbs return: void
+        # Returns: nil when the request's format is known; otherwise responds 406 and halts.
         def ensure_format_type!
           return if format_type
 
@@ -84,12 +75,12 @@ class Roda
           halt
         end
 
-        # @rbs return: untyped -- format_class.call(format_type!).new(request: self)
+        # Returns: format_class.call(format_type!).new(request: self)
         def format_instance
           @format_instance ||= roda_class.opts[:format_class].call(format_type!).new(request: self)
         end
 
-        # @rbs return: untyped -- view_class.call(format_type!).new(request: self)
+        # Returns: view_class.call(format_type!).new(request: self)
         def view_instance
           @view_instance ||= roda_class.opts[:view_class].call(format_type!).new(request: self)
         end
@@ -98,9 +89,8 @@ class Roda
         #   path_with_format_extension("/items")              # => "/items.json"
         #   path_with_format_extension(format_type: :html)    # => "/users.html"
         #
-        # @rbs path: String -- defaults to the request path
-        # @rbs format_type: Symbol -- defaults to this request's format type
-        # @rbs return: String
+        # path: defaults to the request path
+        # format_type: defaults to this request's format type
         def path_with_format_extension(path = self.path(), format_type: format_type!)
           extension = roda_class.opts[:format_type_to_extension].fetch(format_type) do
             raise(
@@ -112,7 +102,6 @@ class Roda
           "#{path}.#{extension}"
         end
 
-        # @rbs return: String
         def negotiated_mime_type
           accepted = accepted_mime_types
           known = roda_class.opts[:mime_type_to_format_type]
@@ -123,8 +112,6 @@ class Roda
         #
         #   Accept: text/html;q=0.5, application/json, image/png;q=0
         #   # => ["application/json", "text/html"]
-        #
-        # @rbs return: Array[String]
         def accepted_mime_types
           header = env["HTTP_ACCEPT"].to_s.strip
           return [ANY] if header.empty?
@@ -152,12 +139,8 @@ class Roda
       #     view_class: ->(format_type) { Views.const_get(format_type.to_s.camelize) }
       #   )
       #
-      # @rbs app: untyped -- the Roda class loading the plugin
-      # @rbs mime_type_to_format_type: Hash[String, Symbol]
-      # @rbs extension_to_mime_type: Hash[String, String] -- every MIME type must be a key of mime_type_to_format_type
-      # @rbs format_class: ^(Symbol) -> Class
-      # @rbs view_class: ^(Symbol) -> Class
-      # @rbs return: void
+      # app: the Roda class loading the plugin
+      # extension_to_mime_type: every MIME type must be a key of mime_type_to_format_type
       def self.configure(app, mime_type_to_format_type:, extension_to_mime_type:, format_class:, view_class:)
         extension_to_mime_type.each do |extension, mime_type|
           next if mime_type_to_format_type.key?(mime_type)

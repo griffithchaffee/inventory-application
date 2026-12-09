@@ -6,7 +6,7 @@
 # skipped. Offenses rubocop cannot fix are reported to Claude but never block the edit.
 require("json")
 
-RUBY_NAMES = %w[Gemfile Rakefile Steepfile config.ru].freeze
+RUBY_NAMES = %w[Gemfile Rakefile config.ru].freeze
 RUBY_EXTENSIONS = %w[.rb .ru .rake].freeze
 RUBY_SHEBANG = /\A#!.*\bruby\b/
 

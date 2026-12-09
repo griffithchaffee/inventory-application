@@ -5,15 +5,13 @@ require("yaml")
 module Application
   # Semantic version stored in config/version.yml (major, minor, patch).
   class Version
-    PARTS = %i[major minor patch].freeze #: Array[Symbol]
+    PARTS = %i[major minor patch].freeze
 
-    attr_accessor(:major, :minor, :patch) #: Integer
-    attr_accessor(:path) #: Pathname | String
+    attr_accessor(:major, :minor, :patch, :path)
 
     # Reads the version from the file immediately.
     #
-    # @rbs path: Pathname | String -- a YAML file with integer major, minor and patch keys
-    # @rbs return: void
+    # path: a YAML file with integer major, minor and patch keys
     def initialize(path:)
       self.path = path
       load!
@@ -26,8 +24,7 @@ module Application
     #   increment!(minor: false)  # 1.2.3 => 1.2.3 (false and nil leave the part alone)
     #   increment!(build: true)   # ArgumentError: Application::Version: unknown version parts [:build]; expected [...]
     #
-    # @rbs **params: bool | Integer | nil -- keyed by PARTS
-    # @rbs return: self
+    # params: keyed by PARTS
     def increment!(**params)
       unknown = params.keys - PARTS
       if unknown.any?
@@ -58,21 +55,19 @@ module Application
       self
     end
 
-    # @rbs path: Pathname | String -- defaults to the file it was read from
-    # @rbs return: self
+    # path: defaults to the file it was read from
+    # Returns: self
     def write!(path: self.path)
       File.write(path.to_s, YAML.dump(to_h.transform_keys(&:to_s)))
       self
     end
 
     #   version.to_h  # => {major: 1, minor: 2, patch: 3}
-    #
-    # @rbs return: Hash[Symbol, Integer]
     def to_h
       PARTS.to_h { |part| [part, send(part)] }
     end
 
-    # @rbs return: String -- "1.2.3"
+    # "1.2.3"
     def to_s
       PARTS.map { |part| send(part) }.join(".")
     end
@@ -81,9 +76,6 @@ module Application
     #
     #   version == "1.2.3"                          # => true
     #   version == {major: 1, minor: 2, patch: 3}   # => true
-    #
-    # @rbs other_version: Version | String | Hash[Symbol, Integer]
-    # @rbs return: bool
     def ==(other_version)
       if other_version.is_a?(Hash)
         to_h.all? { |part, value| other_version[part] == value }
@@ -92,8 +84,6 @@ module Application
       end
     end
 
-    # @rbs path: Pathname | String
-    # @rbs return: self
     def load!(path: self.path)
       parts = YAML.safe_load_file(path.to_s).transform_keys(&:to_sym)
 

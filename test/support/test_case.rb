@@ -8,7 +8,7 @@ module Application
   class TestCase < Minitest::Test
     make_my_diffs_pretty!
 
-    # @rbs return: untyped -- Minitest's result for this test
+    # Returns: Minitest's result for this test
     def run
       result = nil
       within_rollback(ActiveRecord::Base.connection_handler.connection_pool_list(:all)) { result = super }
@@ -21,11 +21,7 @@ module Application
     #   with_singleton_method(Application.database, :available?, -> { false }) { get("/health") }
     #   with_singleton_method(pool, :with_connection, -> (*) { raise(PG::Error) }) { ... }
     #
-    # @rbs object: untyped
-    # @rbs name: Symbol
-    # @rbs implementation: Proc -- receives the call's arguments
-    # @rbs &block: () -> void
-    # @rbs return: void
+    # implementation: receives the call's arguments
     def with_singleton_method(object, name, implementation)
       singleton = object.singleton_class
       original = singleton.instance_method(name) if singleton.method_defined?(name, false)
@@ -43,10 +39,6 @@ module Application
     #
     #   with_config(cache_views: true) { ... }
     #   with_config(missing_key: 1) { ... }  # KeyError: key not found: :missing_key
-    #
-    # @rbs **overrides: untyped
-    # @rbs &block: () -> void
-    # @rbs return: void
     def with_config(**overrides)
       previous = overrides.keys.to_h { |key| [key, Application.config.fetch(key)] }
       overrides.each { |key, value| Application.config[key] = value }
@@ -58,10 +50,6 @@ module Application
     # Temporarily sets (or, with nil, unsets) ENV variables, restoring the previous values.
     #
     #   with_env(APP_LOG_LEVEL: "debug", DATABASE_URL: nil) { ... }
-    #
-    # @rbs **overrides: String?
-    # @rbs &block: () -> void
-    # @rbs return: void
     def with_env(**overrides)
       previous = overrides.keys.to_h { |key| [key.to_s, ENV[key.to_s]] }
       overrides.each { |key, value| ENV[key.to_s] = value }
@@ -71,18 +59,13 @@ module Application
     end
 
     # Yields a Pathname to a temporary directory that is removed afterwards.
-    #
-    # @rbs &block: (Pathname directory) -> void
-    # @rbs return: void
     def in_tmpdir
       Dir.mktmpdir { |directory| yield(Pathname.new(directory)) }
     end
 
     # Nests a rolled-back transaction per pool around the block.
     #
-    # @rbs pools: Array[untyped] -- ActiveRecord::ConnectionAdapters::ConnectionPool values
-    # @rbs &block: () -> void
-    # @rbs return: void
+    # pools: ActiveRecord::ConnectionAdapters::ConnectionPool values
     def within_rollback(pools, &block)
       return yield if pools.empty?
 

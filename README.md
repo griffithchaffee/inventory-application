@@ -12,7 +12,7 @@ don't persist anything yet). There are no domain models yet.
 
 - Ruby 4.0.5 (see `.ruby-version`)
 - PostgreSQL, by default on `localhost:5432` with user `postgres` and an empty password
-- Everything else comes from the bundle, including RuboCop (formatting) and Steep (type checking)
+- Everything else comes from the bundle, including RuboCop (formatting and style)
 
 ## Getting started
 
@@ -34,9 +34,8 @@ curl localhost:9292/health
 | `bin/test` | Run all tests |
 | `bin/test test/lib` | Run tests under one directory |
 | `bin/test test/lib -n /slugify/` | Run tests whose names match a pattern |
-| `bin/check` | Style check (RuboCop) + type check (Steep) + full test suite. **Run before every commit** |
+| `bin/check` | Style check (RuboCop) + full test suite. **Run before every commit** |
 | `bundle exec rubocop -a [PATH...]` | Format and fix style, `bin/` scripts included |
-| `bundle exec steep check` | Type check `app/`, `lib/`, the `bin/` Ruby scripts and `test/support/` against their `# @rbs` comments (about 2 seconds) |
 
 ### Database
 
@@ -119,17 +118,22 @@ Files under `app/<layer>/` are autoloaded: `app/models/item.rb` defines
 ### Code style
 
 Code is formatted and style-checked with RuboCop (`.rubocop.yml`), and every method call that takes
-arguments uses parentheses (`require("x")`, `attr_reader(:name)`). Methods in `app/`, `lib/`, `bin/` and
-`test/support/` declare their types in comments that Steep checks, and complex ones show example calls:
+arguments uses parentheses (`require("x")`, `attr_reader(:name)`). There are no type annotations;
+method comments say what a parameter or result means when the name doesn't (especially when it may
+be nil), and complex methods show example calls:
 
 ```ruby
-# @rbs path: Pathname | String -- defaults to the file it was read from
-# @rbs return: self
-def write!(path: self.path)
+# Bumps one part and resets the lower ones.
+#
+#   increment!(minor: true)   # 1.2.3 => 1.3.0
+#   increment!(build: true)   # ArgumentError: Application::Version: unknown version parts [:build]; expected [...]
+#
+# params: keyed by PARTS; true adds one, an Integer sets the part
+def increment!(**params)
 ```
 
-There are no `.rbs` files; the comments are the types. `bin/check` enforces style, types and tests.
-See `docs/conventions.md` ("Ruby style", "Types and examples") for the full rules.
+`bin/check` enforces style and runs the tests. See `docs/conventions.md` ("Ruby style",
+"Method comments and examples") for the full rules.
 
 ## Working with Claude Code
 
@@ -152,5 +156,5 @@ committing: docs-keeper, then reviewer, then `bin/check`.
 
 - `docs/architecture.md`: boot sequence, process-wide state, databases
 - `docs/conventions.md`: style and naming rules
-- `docs/decisions/`: why things are the way they are
+- `docs/decisions.md`: the current design decisions, why, and what was rejected
 - `CLAUDE.md`: the short version, written for AI coding agents

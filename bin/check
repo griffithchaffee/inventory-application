@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
-# Style + types + tests. Run before every commit; CI should run exactly this.
+# Style + tests. Run before every commit; CI should run exactly this.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 echo "== rubocop (format and style; fix with: bundle exec rubocop -a)"
 bundle exec rubocop
-
-echo "== steep (inline # @rbs types)"
-bundle exec steep check
 
 echo "== tests"
 bin/test

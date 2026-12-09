@@ -6,7 +6,6 @@ module Application
       # GET /users/:id/edit: forms that reach UpdateAction (PATCH) and
       # DestroyAction (DELETE) through the _method field (method_override plugin).
       class EditAction < AbstractAction
-        # @rbs return: String -- the response body
         def render
           path = escape_html("/users/#{controller_instance.user_id}")
           render_html(
