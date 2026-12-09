@@ -5,6 +5,7 @@ module Application
     module Users
       # GET /users/new: form that POSTs to CreateAction.
       class NewAction < AbstractAction
+        # @rbs return: String -- the response body
         def render
           render_html(
             <<~HTML

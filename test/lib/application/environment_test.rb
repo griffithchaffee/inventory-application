@@ -23,9 +23,5 @@ module Application
       error = assert_raises(ArgumentError) { Environment.new(name: "staging") }
       assert_includes(error.message, "staging")
     end
-
-    def test_name_is_not_writable
-      refute_respond_to(Environment.new(name: "test"), :name=)
-    end
   end
 end

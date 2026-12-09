@@ -17,16 +17,18 @@ class Roda
     module MethodOverride
       PARAM = "_method"
       ORIGINAL_METHOD = "rack.methodoverride.original_method"
-      DEFAULT_METHODS = %w[PATCH PUT DELETE].freeze
+      DEFAULT_METHODS = %w[PATCH PUT DELETE].freeze #: Array[String]
 
       module RequestMethods
+        # @rbs scope: untyped -- the Roda instance
+        # @rbs env: Hash[String, untyped] -- the Rack env
+        # @rbs return: void
         def initialize(scope, env)
           super
           override_request_method
         end
 
-        private
-
+        # @rbs return: void
         def override_request_method
           return unless env["REQUEST_METHOD"] == "POST" && form_data?
 
@@ -36,26 +38,31 @@ class Roda
           env[ORIGINAL_METHOD] = env["REQUEST_METHOD"]
           env["REQUEST_METHOD"] = method
         rescue Rack::Utils::InvalidParameterError,
-          Rack::Utils::ParameterTypeError,
-          Rack::QueryParser::ParamsTooDeepError,
-          EOFError
+               Rack::Utils::ParameterTypeError,
+               Rack::QueryParser::ParamsTooDeepError,
+               EOFError
           nil
         end
       end
 
-      class << self
-        def configure(app, methods: DEFAULT_METHODS)
-          methods = methods.map { |method| method.to_s.upcase }
-          unknown = methods - DEFAULT_METHODS
-          if unknown.any?
-            raise(
-              ArgumentError,
-              "#{self}: unknown methods #{unknown.inspect}; expected some of #{DEFAULT_METHODS.inspect}"
-            )
-          end
-
-          app.opts[:method_override_methods] = methods.freeze
+      #   plugin(:method_override)                    # PATCH, PUT and DELETE
+      #   plugin(:method_override, methods: %w[patch]) # only PATCH (case-insensitive)
+      #   plugin(:method_override, methods: %w[GET])   # ArgumentError: unknown methods ["GET"]
+      #
+      # @rbs app: untyped -- the Roda class loading the plugin
+      # @rbs methods: Array[String | Symbol] -- a subset of DEFAULT_METHODS
+      # @rbs return: void
+      def self.configure(app, methods: DEFAULT_METHODS)
+        methods = methods.map { |method| method.to_s.upcase }
+        unknown = methods - DEFAULT_METHODS
+        if unknown.any?
+          raise(
+            ArgumentError,
+            "#{self}: unknown methods #{unknown.inspect}; expected some of #{DEFAULT_METHODS.inspect}"
+          )
         end
+
+        app.opts[:method_override_methods] = methods.freeze
       end
     end
 

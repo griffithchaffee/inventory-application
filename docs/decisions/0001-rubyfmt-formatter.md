@@ -1,6 +1,6 @@
 # 0001: rubyfmt as the only formatter
 
-Status: accepted (2026-12-04)
+Status: superseded by [0009](0009-rubocop-formatter.md) (2026-12-09)
 
 ## Context
 Ruby projects commonly use standardrb or rubocop. This project formats with rubyfmt.

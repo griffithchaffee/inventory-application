@@ -19,7 +19,8 @@ Update the "Domain" section below as features land.
 | Config | dotenv, layered files in `config/`: `.env.<env>.local` > `.env.<env>` > `.env.local` (not in test) > `.env` (real ENV wins over all) |
 | Autoload | Zeitwerk for `app/<layer>/` only → `Application::<Layer>::` (see Layout) |
 | Tests | Minitest 6 + Rack::Test, transactional per test, SimpleCov |
-| Format | rubyfmt (not standardrb/rubocop) |
+| Format/style | RuboCop, Layout + one cop per style rule (`.rubocop.yml`); not rubyfmt/standardrb |
+| Types | `# @rbs` comments in the code, checked by Steep inline mode (`Steepfile`); no `.rbs` files |
 
 ## Commands
 
@@ -30,11 +31,11 @@ bin/dev                           # puma on :9292 under rerun (restarts on app/l
 bin/console                       # IRB with the app booted (APP_ENV selects env)
 bin/routes [FILTER]               # every route in match order: verb, path, controller#action, action class
 bin/test                          # all tests; bin/test test/lib -n /slugify/ for a subset
-bin/check                         # rubyfmt --check + bin/parens + tests: run before every commit
-bin/parens [--fix] [FILE...]      # report (or add) missing parentheses on calls with arguments
+bin/check                         # rubocop + steep check + tests: run before every commit
+bundle exec rubocop -a [PATH...]  # format and fix style (bin/ scripts included)
+bundle exec steep check           # type check app/ lib/ bin/ test/support/ (always the whole project; ~2s)
 bin/db create|drop|migrate|rollback [N]|seed|reset|status|prepare|new_migration NAME [--database NAME]
                                   # every database by default; rollback needs --database when there are several
-rubyfmt -i <file/directory>       # format; `.` skips extensionless bin/ scripts, pass them explicitly
 ```
 
 `APP_ENV` (`development` default, `test`, `production`) selects the environment — not `RACK_ENV`.
@@ -76,7 +77,8 @@ config/.env.example                every environment variable the app reads, wit
 docs/                              architecture.md, conventions.md, decisions/, new_project_prompt.md
 bin/pry, bin/firefly_server       personal dev tools (pry with the app booted; alternative auto-restart server), deliberately not in bin/help
 .claude/settings.json              shared Claude Code permissions + hooks (per-user overrides: settings.local.json, gitignored)
-.claude/hooks/format_ruby.rb       PostToolUse hook: rubyfmt -i + bin/parens --fix on every Ruby file Claude edits
+.rubocop.yml, Steepfile           formatter/style config; type check config (app, lib, bin scripts, test/support; gems ignored)
+.claude/hooks/format_ruby.rb       PostToolUse hook: rubocop -a on every Ruby file Claude edits
 .claude/agents/                    subagents: reviewer (read-only rule review of the diff), docs-keeper (updates docs to match the diff)
 ```
 
@@ -108,25 +110,37 @@ bin/pry, bin/firefly_server       personal dev tools (pry with the app booted; a
   Test classes live in `module Application` and inherit `TestCase` (or `RequestTestCase` for HTTP).
   Minitest 6 has no `#stub`: use `with_singleton_method`, `with_env`, `with_config` from `TestCase`.
 - **Style**: `# frozen_string_literal: true` on every Ruby file (including `bin/` Ruby scripts).
-  Format with rubyfmt: `rubyfmt -i <file/directory>`; its output is final (don't hand-undo it).
-  `lib/application/version.rb` is the reference file for style.
-  - Parentheses around every method call that has arguments: `attr_accessor(:a)`, `require("x")`,
-    `gem("pg")`, `group(:test) do`, `list.each(&block)`. No parentheses when there are no arguments
-    (`load!`, `private`, `super`). Only exception: one-line `raise X, "msg"` (rubyfmt strips the
-    parens; multi-line `raise(` keeps them). Keywords (`return`, `yield`, `defined?`) are not method calls.
-    `bin/parens` enforces this (rubyfmt does not); `bin/parens --fix` repairs it.
+  Format with `bundle exec rubocop -a`; its output is final (don't hand-undo it).
+  `lib/application/version.rb` is the reference file for style and types.
+  - Parentheses around every method call that has arguments, `raise` included: `attr_accessor(:a)`,
+    `require("x")`, `gem("pg")`, `group(:test) do`, `list.each(&block)`, `raise(KeyError, "msg")`.
+    No parentheses when there are no arguments (`load!`, `private`, `super`). Keywords (`return`,
+    `yield`, `defined?`) are not method calls. RuboCop enforces and fixes this.
   - No single-line/endless method definitions (`def x = ...`); always `def`/`end`.
-  - Class methods go at the bottom of the class/module in a `class << self` block (not `def self.x`).
-  - Use setters/getters instead of instance variables: `attr_*` + `self.x = x` in `initialize`.
-    Writers are `private` unless mutation is part of the public API. Raw `@x` only for
-    memoization (`@x ||= ...`) or where no accessor can exist (Roda request/plugin internals).
+  - Class methods are `def self.x`, never `class << self` (Steep cannot type methods inside it).
+  - No `private`/`protected`/`private_class_method` anywhere (decision 0010). One order per class/module body, checked by
+    RuboCop `Layout/ClassStructure`: `@rbs @ivar` declarations, mixins, constants, `attr_*`,
+    `initialize`, instance methods (entry points before their helpers), `def self.` methods.
+  - Use setters/getters instead of instance variables: one `attr_accessor` per attribute + `self.x = x`
+    in `initialize`. Raw `@x` only for
+    memoization (`@x ||= ...`) or where no accessor can exist (Roda request/plugin internals,
+    module-level state in `def self.` methods).
   - Multi-line `raise(\n  ErrorClass,\n  "#{self.class}: message"\n)` for long messages; error
     messages name the class and list valid options.
   - Keyword arguments for constructors (`new(path:)`, `new(request:)`).
+- **Types (app/, lib/, bin/ scripts, test/support/)**: every method declares its types in comments directly above the `def`:
+  `# @rbs name: Type -- meaning` per parameter and `# @rbs return: Type`. `attr_*` and non-literal
+  constants get a trailing `#: Type` (one type per `attr_*` line); memoized instance variables are
+  declared first in the class body (`# @rbs @x: Type?`). Gem objects are `untyped -- GemClass`.
+  `bin/check` runs Steep on them. Full syntax and limits: "Types and examples" in `docs/conventions.md`.
+- **Examples for complex methods**: a method with options that change behavior, several input
+  shapes, a non-obvious result or error cases shows a few real calls and their results in its comment
+  (`#   increment!(minor: true)  # 1.2.3 => 1.3.0`), between the prose and the `@rbs` lines.
+  Keep them accurate; skip them for trivial methods.
 
 ## Agents
 
-- Ruby files you edit are formatted by the hook automatically; still run `bin/check` before committing.
+- Ruby files you edit are formatted by the hook (`rubocop -a`) automatically; still run `bin/check` before committing.
 - Before committing a feature: run the `docs-keeper` agent, then the `reviewer` agent, and fix what it reports.
 - Agents run only when invoked (by name, `@reviewer`, or when their description matches the task); nothing runs them on commit.
 
@@ -154,4 +168,4 @@ No models yet. Add one line per model/concept: `Models::X` — purpose, key rela
 
 - Postgres runs locally on `localhost:5432`, user `postgres`, empty password (the `database.yml` defaults).
   Databases: `inventory_development`, `inventory_test`.
-- Ruby is installed at `~/.rubies/ruby-4.0.5`; `rubyfmt` at `~/.local/bin/rubyfmt` (0.14).
+- Ruby is installed at `~/.rubies/ruby-4.0.5`. RuboCop and Steep come from the bundle (`bundle exec`).

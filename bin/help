@@ -23,17 +23,17 @@ $stdout.puts(
 
     TESTS AND CHECKS
       bin/test [PATH...] [OPTIONS]    Run tests (all by default); minitest options go after the paths
-      bin/check                       rubyfmt check + parentheses check + all tests; run before every commit
-      bin/parens [--fix] [FILE...]    Report (or add) missing parentheses on calls with arguments
-      rubyfmt -i PATH                 Format Ruby files (pass extensionless bin/ scripts explicitly)
+      bin/check                       RuboCop + Steep type check + all tests; run before every commit
+      bundle exec rubocop -a [PATH]   Format and fix style (bin/ scripts included)
+      bundle exec steep check         Type check app/, lib/, bin/ and test/support/ (# @rbs comments)
 
         bin/test
         bin/test test/requests/health_test.rb
         bin/test test/lib -n /slugify/
         bin/test --seed 1234
         bin/check
-        bin/parens --fix lib/application.rb
-        rubyfmt -i lib bin/help
+        bundle exec rubocop -a lib/application.rb
+        bundle exec steep check
 
     DATABASE (every database in config/database.yml unless --database NAME is given)
       bin/db create | drop            Create or drop the databases

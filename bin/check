@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
-# Format check + tests. Run before every commit; CI should run exactly this.
+# Style + types + tests. Run before every commit; CI should run exactly this.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-echo "== rubyfmt"
-# rubyfmt skips extensionless files, so pass the Ruby bin/ scripts (found by shebang) explicitly.
-mapfile -t ruby_scripts < <(grep -l '^#!.*\bruby\b' bin/*)
-rubyfmt --check . "${ruby_scripts[@]}"
+echo "== rubocop (format and style; fix with: bundle exec rubocop -a)"
+bundle exec rubocop
 
-echo "== parentheses"
-bin/parens
+echo "== steep (inline # @rbs types)"
+bundle exec steep check
 
 echo "== tests"
 bin/test

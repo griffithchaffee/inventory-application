@@ -12,7 +12,7 @@ don't persist anything yet). There are no domain models yet.
 
 - Ruby 4.0.5 (see `.ruby-version`)
 - PostgreSQL, by default on `localhost:5432` with user `postgres` and an empty password
-- [rubyfmt](https://github.com/fables-tales/rubyfmt) for formatting
+- Everything else comes from the bundle, including RuboCop (formatting) and Steep (type checking)
 
 ## Getting started
 
@@ -34,9 +34,9 @@ curl localhost:9292/health
 | `bin/test` | Run all tests |
 | `bin/test test/lib` | Run tests under one directory |
 | `bin/test test/lib -n /slugify/` | Run tests whose names match a pattern |
-| `bin/check` | Formatting check + parentheses check + full test suite. **Run before every commit** |
-| `rubyfmt -i <file or dir>` | Format code (pass `bin/` scripts explicitly; they have no extension) |
-| `bin/parens [--fix] [FILE...]` | Report (or add) missing parentheses on method calls with arguments |
+| `bin/check` | Style check (RuboCop) + type check (Steep) + full test suite. **Run before every commit** |
+| `bundle exec rubocop -a [PATH...]` | Format and fix style, `bin/` scripts included |
+| `bundle exec steep check` | Type check `app/`, `lib/`, the `bin/` Ruby scripts and `test/support/` against their `# @rbs` comments (about 2 seconds) |
 
 ### Database
 
@@ -118,9 +118,18 @@ Files under `app/<layer>/` are autoloaded: `app/models/item.rb` defines
 
 ### Code style
 
-Code is formatted with rubyfmt, and every method call that takes arguments uses parentheses
-(`require("x")`, `attr_reader(:name)`). `bin/check` enforces both. See `docs/conventions.md` for
-the full list of rules.
+Code is formatted and style-checked with RuboCop (`.rubocop.yml`), and every method call that takes
+arguments uses parentheses (`require("x")`, `attr_reader(:name)`). Methods in `app/`, `lib/`, `bin/` and
+`test/support/` declare their types in comments that Steep checks, and complex ones show example calls:
+
+```ruby
+# @rbs path: Pathname | String -- defaults to the file it was read from
+# @rbs return: self
+def write!(path: self.path)
+```
+
+There are no `.rbs` files; the comments are the types. `bin/check` enforces style, types and tests.
+See `docs/conventions.md` ("Ruby style", "Types and examples") for the full rules.
 
 ## Working with Claude Code
 
@@ -128,8 +137,8 @@ The `.claude/` directory holds shared Claude Code configuration (committed; put 
 `.claude/settings.local.json`, which git ignores):
 
 - `settings.json` allows the read-only and check commands (`bin/test`, `bin/check`, `bin/routes`,
-  `git diff`, ...) without a prompt, and registers a hook that runs `rubyfmt -i` and
-  `bin/parens --fix` on every Ruby file Claude writes or edits (`hooks/format_ruby.rb`).
+  `git diff`, ...) without a prompt, and registers a hook that runs `rubocop -a` on every Ruby
+  file Claude writes or edits (`hooks/format_ruby.rb`).
 - `agents/reviewer.md`: a read-only reviewer that checks the current diff against the rules in
   `CLAUDE.md` that `bin/check` can't enforce, runs `bin/check`, and reports findings by severity.
 - `agents/docs-keeper.md`: updates `CLAUDE.md`, this README, `bin/help` and `docs/` to match the

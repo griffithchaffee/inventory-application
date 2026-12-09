@@ -46,7 +46,7 @@ skeleton only" line once real features land).
   README.md is for humans: full sentences.
 - State facts the code supports; do not document plans or guesses.
 - Do not touch sections the change does not affect.
-- `bin/help` is a Ruby file: keep it valid and run `rubyfmt -i bin/help` after editing it.
+- `bin/help` is a Ruby file: keep it valid and run `bundle exec rubocop -a bin/help` after editing it.
 
 ## Verify and report
 

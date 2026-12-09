@@ -75,8 +75,6 @@ module Application
       end
     end
 
-    private
-
     def with_version_file(**parts)
       in_tmpdir do |directory|
         path = directory.join("version.yml")

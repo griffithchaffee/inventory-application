@@ -5,6 +5,7 @@ module Application
     module Users
       # GET /users/:id
       class ShowAction < AbstractAction
+        # @rbs return: String -- the response body
         def render
           render_json({action: "show", id: controller_instance.user_id})
         end

@@ -56,8 +56,6 @@ module Application
       assert_redirect("/users")
     end
 
-    private
-
     def assert_redirect(location)
       assert_equal(303, last_response.status)
       assert_equal(location, last_response.headers["location"])

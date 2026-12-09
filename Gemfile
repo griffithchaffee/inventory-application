@@ -17,6 +17,8 @@ group(:development, :test) do
   gem("irb", require: false)
   gem("firefly_server")
   gem("pry")
+  gem("rubocop", require: false)
+  gem("steep", "~> 2.1", require: false)
 end
 
 group(:development) do

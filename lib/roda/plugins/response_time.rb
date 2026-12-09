@@ -10,14 +10,23 @@ class Roda
     module ResponseTime
       REQUEST_ID_HEADER = "x-request-id"
       REQUEST_ID_ENV = "HTTP_X_REQUEST_ID"
-      VALID_REQUEST_ID = /\A[A-Za-z0-9\-_.]{1,128}\z/
+      VALID_REQUEST_ID = /\A[A-Za-z0-9\-_.]{1,128}\z/ #: Regexp
 
       class Middleware
+        # untyped: the next Rack app (responds to #call(env))
+        attr_accessor(:app) #: untyped
+        attr_accessor(:logger) #: Logger
+
+        # @rbs app: untyped -- the next Rack app
+        # @rbs logger: Logger
+        # @rbs return: void
         def initialize(app, logger:)
           self.app = app
           self.logger = logger
         end
 
+        # @rbs env: Hash[String, untyped] -- the Rack env
+        # @rbs return: Array[untyped] -- the Rack response [status, headers, body], with x-request-id set
         def call(env)
           started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
           method = env["REQUEST_METHOD"]
@@ -36,16 +45,13 @@ class Roda
               "status=#{status || 500} duration_ms=#{duration} request_id=#{request_id}"
           end
         end
-
-        private
-
-        attr_accessor(:app, :logger)
       end
 
-      class << self
-        def configure(app, logger:)
-          app.use(Middleware, logger: logger)
-        end
+      # @rbs app: untyped -- the Roda class loading the plugin
+      # @rbs logger: Logger
+      # @rbs return: void
+      def self.configure(app, logger:)
+        app.use(Middleware, logger: logger)
       end
     end
 

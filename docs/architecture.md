@@ -39,7 +39,7 @@ All of it hangs off `Application` accessors (memoized): `root`, `env`, `config`,
   `APP_ENV` raises at boot.
 - `Application.paths` — a `Path` tree: `app lib config db` and every dir directly under `app/`
   become methods (`paths.config`, `paths.routes`, `paths.app.models.concerns`). Each returns a
-  nested `Path`, not a `Pathname`: use `.join(...)` or `.root`. Built once on first access.
+  nested `Path`, not a `Pathname`: use `.join(*parts)` or `.root`. Built once on first access.
 - `Application.logger` — stdout (null device in test), `APP_LOG_LEVEL` (default `info`), progname `inventory`.
 
 ## HTTP
@@ -121,3 +121,12 @@ it is behind. Each test runs inside one rolled-back transaction per connected da
 `TestDatabase.prepare!`) and every `*_test.rb` under the given paths. Each test runs in a
 transaction that is rolled back (`TestCase#run`). SimpleCov writes to `test/coverage/`
 (`coverage_dir` in the test helper); everything test-related lives under `test/`.
+
+## Static checks
+
+`bin/check` runs `bundle exec rubocop` (`.rubocop.yml`: Layout plus one cop per style rule; see
+docs/decisions/0009-rubocop-formatter.md), `bundle exec steep check` and the tests. Steep reads the
+inline `# @rbs` comments in `lib/`, `app/`, `bin/db`, `bin/routes` and `test/support/` (`Steepfile`, no `.rbs` files; `lib/ruby`
+and `test/support/request_test_case.rb` excluded, gem calls and
+unknown constants not reported; see docs/decisions/0008-inline-type-annotations.md). Neither tool is
+loaded by the app at runtime.
