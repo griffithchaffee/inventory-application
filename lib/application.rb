@@ -7,6 +7,7 @@ require("securerandom")
 require_relative("application/version")
 require_relative("application/environment")
 require_relative("application/path")
+require_relative("application/migration_file")
 require_relative("application/database")
 
 # Root namespace for every app constant. Holds process-wide state behind

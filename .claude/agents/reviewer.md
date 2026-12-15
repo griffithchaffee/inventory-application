@@ -57,8 +57,8 @@ separately. Look for:
    `config/.env.example`; app-specific ones start with `APP_`.
 8. **Databases**: models on a non-primary database inherit an abstract class that calls
    `connects_to(database: {writing: Application.database.db_config(:name)})` with the config object,
-   never a symbol. Migrations live in the right `db/<name>_migrate/` directory and the schema file
-   was updated.
+   never a symbol. Database files follow `db/{migrate,schemas,seeds}/<identifier>.rb` and the schema
+   dump was updated.
 9. **Tests**: every functional change has a test at the mirrored path (`test/<source path>_test.rb`,
    routes in `test/requests/`), inside `module Application`, inheriting `TestCase` or
    `RequestTestCase`, using `with_singleton_method`/`with_env`/`with_config` (Minitest 6 has no

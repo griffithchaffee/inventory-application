@@ -39,18 +39,27 @@ curl localhost:9292/health
 
 ### Database
 
-`bin/db` acts on every database in `config/database.yml` unless you pass `--database NAME`.
+`bin/db COMMAND IDENTIFIER...` needs at least one database identifier: a key of `config/database.yml`,
+which is the database name without its environment (`inventory` is `inventory_development`,
+`inventory_test`, `inventory_production`). Each database has one file per folder:
+`db/migrate/<identifier>.rb` (the one current migration, no timestamped history),
+`db/schemas/<identifier>.rb` and `db/seeds/<identifier>.rb`. `db/example_migration.rb` shows every basic
+migration operation and is never run by `bin/db`.
 
 | Command | What it does |
 |---|---|
-| `bin/db create` / `drop` | Create or drop the databases |
-| `bin/db migrate` | Run pending migrations and dump the schema |
-| `bin/db rollback [N]` | Roll back N migrations (needs `--database` when there are several databases; not available in test) |
-| `bin/db status` | Show migration status |
-| `bin/db seed` | Load `db/seeds.rb`, if present |
-| `bin/db reset` | Drop, recreate, load the schema and seed (no seed in test) |
-| `bin/db prepare` | Create missing databases and load the schema where it is behind |
-| `bin/db new_migration NAME` | Generate a new migration file |
+| `bin/db create ID...` / `drop ID...` | Create or drop the databases |
+| `bin/db migrate ID...` | Run the migration file if it changed since it was last applied, then dump the schema |
+| `bin/db rollback ID...` | Revert the migration once (not available in test) |
+| `bin/db schema ID...` | Dump the schema without migrating |
+| `bin/db status ID...` | Show whether the migration is applied, pending or missing |
+| `bin/db seed ID...` | Load `db/seeds/<identifier>.rb`, if present |
+| `bin/db reset ID...` | Drop, recreate, load the schema and seed (no seed in test) |
+| `bin/db prepare ID...` | Create if missing, then migrate (in test: load the schema where it changed) |
+| `bin/db new_migration ID` | Replace `db/migrate/<identifier>.rb` with an empty migration (refused while it is pending) |
+
+Editing the migration file makes it pending again. A database that missed a migration cannot replay it
+later, so deploy each migration before replacing the file.
 
 ## Tests
 
@@ -108,7 +117,7 @@ See `app/routes/health.rb` for a complete example.
 | `lib/roda/router.rb`, `lib/roda/plugins/` | The Roda router (`Application::Router`) and the Roda plugins written for this app |
 | `lib/ruby/` | Core extensions (for example `String#slugify`) |
 | `config/` | Puma, databases, version, dotenv files, `application.rb` settings |
-| `db/` | Migrations and schema |
+| `db/` | One migration, schema dump and seed file per database identifier, plus `example_migration.rb` |
 | `test/` | Tests mirroring the source tree, plus `test/support/` |
 | `docs/` | Architecture, conventions and decision records |
 

@@ -96,24 +96,35 @@ delegated `response`, `route_params`, `controller_instance`.
 ## Database
 
 `Application::Database` reads `config/database.yml` (ERB, then YAML with aliases; the `default`
-key is dropped). Each environment names its databases (three-tier format; a flat block becomes
-`primary`); the first is the primary, used by `ActiveRecord::Base`. Other databases are reached via
-an abstract model calling `connects_to(database: {writing: Application.database.db_config(:name)})`
+key is dropped). Each environment names its databases by identifier: the database name without its
+environment (`inventory` => `inventory_development`; a flat block becomes `primary`). The first is
+the primary, used by `ActiveRecord::Base`. Other databases are reached via an abstract model calling
+`connects_to(database: {writing: Application.database.db_config(:name)})`
 (docs/decisions.md: Multiple databases per environment).
 
-Per database of the current env: `DATABASE_URL` (primary) or `<NAME>_DATABASE_URL` is merged in
-and required in production; migrations live in `db/migrate` or `db/<name>_migrate`
-(`migrations_paths` overrides); the schema is `db/schema.rb` or `db/<name>_schema.rb`.
+Per database of the current env: `DATABASE_URL` (primary) or `<IDENTIFIER>_DATABASE_URL` is merged in
+and required in production. Files: `db/migrate/<identifier>.rb`, `db/schemas/<identifier>.rb`,
+`db/seeds/<identifier>.rb` (`Database::FOLDERS`, `file_path(kind, name)`); no `migrations_paths`.
 
-API: `names`, `primary_name`, `configuration(name)`, `db_config(name)`, `migrations_path(name)`,
-`schema_path(name)`, `with_pool(name) { |pool| }` (temporarily points `ActiveRecord::Base` at that
-database; bin/db and test setup only), `load_schema!(name)`, `needs_migration?(name)`,
-`available?` (every connected pool). `name` defaults to the primary.
+`Application::MigrationFile` evaluates the migration file in an anonymous module (exactly one
+`ActiveRecord::Migration` subclass) and runs it in a transaction (unless `disable_ddl_transaction!`).
+Its SHA1 is stored as `migration_sha1` in `ar_internal_metadata`: `up!` runs only when the stored SHA1
+differs, `down!` reverts once. The schema dump's first line is `# migration_sha1: <sha1>`; loading it
+records that SHA1, and `dump_schema!` also stores the schema file's SHA1 (`schema_up_to_date?`)
+(docs/decisions.md: One migration file per database identifier).
 
-`bin/db` wraps `ActiveRecord::Tasks::DatabaseTasks` (configured by `Database#configure_tasks!`)
-and acts on every database, or one with `--database NAME`. In test, `bin/db migrate` loads the
-schemas instead of running migrations, and the test helper loads each schema automatically when
-it is behind. Each test runs inside one rolled-back transaction per connected database.
+API: `names`, `primary_name`, `configuration(name)`, `db_config(name)`, `file_path(kind, name)`,
+`schema_path(name)`, `migration_file(name)`, `migrate!`, `rollback!`, `migration_status`, `seed!`,
+`load_schema!(name)`, `dump_schema!(name, path:)`, `schema_up_to_date?(name)`,
+`with_pool(name) { |pool| }` (yields `ActiveRecord::Base`'s own pool when it already points at that
+database, else temporarily points it there; bin/db and test setup only), `available?` (every
+connected pool). `name` defaults to the primary.
+
+`bin/db COMMAND IDENTIFIER...` requires at least one identifier (unknown ones abort listing the valid
+ones). In test, `prepare` loads the schemas instead of running migrations, and the test helper loads
+each schema automatically when it is behind. Each test runs inside one rolled-back transaction per
+connected database. `db/example_migration.rb` is never run by `bin/db`; `test/db/example_migration_test.rb`
+runs it up and down.
 
 ## Tests
 

@@ -1,16 +1,18 @@
 # ERB is evaluated before YAML parsing. Each environment lists its databases by
-# name; the first is the primary (ActiveRecord::Base). For the current
-# environment, DATABASE_URL overrides the primary and <NAME>_DATABASE_URL any
-# other database (each required in production). A second database:
+# identifier: the database name without its environment (inventory =>
+# inventory_development). bin/db commands take the identifier, and its files are
+# db/migrate/<identifier>.rb, db/schemas/<identifier>.rb, db/seeds/<identifier>.rb.
+# The first is the primary (ActiveRecord::Base). For the current environment,
+# DATABASE_URL overrides the primary and <IDENTIFIER>_DATABASE_URL any other
+# database (each required in production). A second database:
 #
 #   development:
-#     primary:
+#     inventory:
 #       <<: *default
 #       database: inventory_development
 #     analytics:
 #       <<: *default
-#       database: inventory_analytics_development
-#       # migrations: db/analytics_migrate, schema: db/analytics_schema.rb
+#       database: analytics_development
 default: &default
   adapter: postgresql
   encoding: unicode
@@ -21,16 +23,16 @@ default: &default
   password: <%= ENV.fetch("APP_DB_PASSWORD", "") %>
 
 development:
-  primary:
+  inventory:
     <<: *default
     database: inventory_development
 
 test:
-  primary:
+  inventory:
     <<: *default
     database: inventory_test
 
 production:
-  primary:
+  inventory:
     <<: *default
     database: inventory_production

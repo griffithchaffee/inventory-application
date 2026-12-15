@@ -1,153 +1,168 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Usage: bin/db create|drop|migrate|rollback [STEPS]|seed|reset|status|prepare|new_migration NAME [--database NAME]
-# APP_ENV selects the environment (default development). Commands act on every
-# database in config/database.yml for that environment, or only on the one
-# named by --database. rollback needs --database when there is more than one;
-# new_migration defaults to the primary database. In the test environment
-# `migrate` loads the schema instead of running migrations.
+# Usage: bin/db COMMAND IDENTIFIER...
+#
+# IDENTIFIER is a database key of config/database.yml: the database name without its
+# environment (inventory => inventory_development). Each database has one file per folder:
+#   db/migrate/<identifier>.rb  the current migration (no history; see Application::MigrationFile)
+#   db/schemas/<identifier>.rb  the schema, dumped after migrate and rollback
+#   db/seeds/<identifier>.rb    seed data
+# APP_ENV selects the environment (default development). In the test environment `migrate`
+# loads the schema instead of migrating.
 require_relative("../config/boot")
 
 module Application
-  # CLI wrapper around ActiveRecord::Tasks::DatabaseTasks. Output here is the
-  # tool's user interface, so it goes to stdout.
+  # CLI wrapper around Application::Database. Output here is the tool's user interface, so it
+  # goes to stdout.
   class DatabaseCli
-    COMMANDS = %w[create drop migrate rollback seed reset status prepare new_migration].freeze
-    MIGRATION_NAME = /\A[a-z][a-z0-9_]*\z/
-    DATABASE_OPTION = /\A--database(?:=(.*))?\z/
+    COMMANDS = {
+      "create" => "create the database",
+      "drop" => "drop the database (not in production)",
+      "migrate" => "run db/migrate/<identifier>.rb if pending, then dump the schema (test: load the schema)",
+      "rollback" => "revert the applied db/migrate/<identifier>.rb, then dump the schema (not in test)",
+      "schema" => "write the current schema to db/schemas/<identifier>.rb",
+      "status" => "show whether db/migrate/<identifier>.rb is applied, pending or missing",
+      "seed" => "load db/seeds/<identifier>.rb, if present",
+      "reset" => "drop, create, load the schema and seed (no seed in test)",
+      "prepare" => "create if missing, then migrate (test: load the schema where it changed)",
+      "new_migration" => "replace db/migrate/<identifier>.rb with an empty migration (refused while pending)"
+    }.freeze
 
-    attr_accessor(:command, :arguments, :database_name)
+    attr_accessor(:command, :identifiers)
 
-    # Splits argv into the command, the --database option and the remaining arguments:
+    # Splits argv into the command and the database identifiers:
     #
-    #   DatabaseCli.new(argv: %w[rollback 2 --database analytics])
-    #   # => command "rollback", database_name "analytics", arguments ["2"]
-    #   DatabaseCli.new(argv: %w[migrate --database=analytics])
-    #   # => command "migrate", database_name "analytics", arguments []
+    #   DatabaseCli.new(argv: %w[migrate inventory])  # => command "migrate", identifiers ["inventory"]
     #
     # argv: ARGV
     def initialize(argv:)
       arguments = argv.dup
       self.command = arguments.shift
-      self.database_name = extract_database_name(arguments)
-      self.arguments = arguments
+      self.identifiers = arguments
     end
 
-    # Runs the command, or aborts naming the valid commands or databases.
+    # Runs the command for each identifier, or aborts with usage (unknown command, no
+    # identifier, an option) or the valid identifiers (unknown identifier).
     def call
-      unless COMMANDS.include?(command)
-        abort("bin/db: unknown command #{command.inspect}; expected one of #{COMMANDS.join(", ")}")
-      end
+      abort(usage) unless COMMANDS.key?(command)
+      abort(usage) if identifiers.empty? || identifiers.any? { |identifier| identifier.start_with?("-") }
 
-      if database_name && !database.names.include?(database_name)
-        abort("bin/db: unknown database #{database_name.inspect}; expected one of #{database.names.join(", ")}")
+      unknown = identifiers - database.names
+      if unknown.any?
+        abort("bin/db: unknown database #{unknown.join(", ")}; expected one of #{database.names.join(", ")}")
       end
 
       database.configure_tasks!
-      public_send(command)
+      identifiers.each { |identifier| public_send(command, identifier) }
     end
 
-    def create
-      each_database { |name| tasks.create(database.db_config(name)) }
+    def create(identifier)
+      tasks.create(database.db_config(identifier))
     end
 
-    def drop
+    def drop(identifier)
       abort("bin/db: refusing to drop the production database") if Application.env.production?
-      each_database { |name| tasks.drop(database.db_config(name)) }
+      tasks.drop(database.db_config(identifier))
     end
 
-    def migrate
-      return load_schema if Application.env.test?
+    def migrate(identifier)
+      return load_schema_if_changed(identifier) if Application.env.test?
 
-      each_database do |name|
-        database.with_pool(name) { |pool| pool.migration_context.migrate }
-        dump_schema(name)
+      if database.migrate!(identifier)
+        report(identifier, "migrated, wrote #{relative(database.schema_path(identifier))}")
+      else
+        report(identifier, "nothing to migrate")
       end
     end
 
-    # Rolls back arguments.first migrations (default 1) on the one selected database.
-    def rollback
+    def rollback(identifier)
       if Application.env.test?
         abort("bin/db: rollback is not available in test; edit the migration and run `bin/db reset`")
       end
 
-      if database_names.size > 1
-        abort("bin/db: rollback needs --database NAME; expected one of #{database.names.join(", ")}")
-      end
-
-      name = database_names.first
-      database.with_pool(name) { |pool| pool.migration_context.rollback(Integer(arguments.first || "1")) }
-      dump_schema(name)
-    end
-
-    def seed
-      seeds = Application.paths.db.join("seeds.rb")
-      load(seeds.to_s) if seeds.file?
-    end
-
-    def reset
-      drop
-      create
-      load_schema
-      seed unless Application.env.test?
-    end
-
-    def status
-      each_database do |name|
-        $stdout.puts("database: #{name}") if database.names.size > 1
-        $stdout.puts(format("%-8s %-16s %s", "Status", "Migration ID", "Name"))
-        database.with_pool(name) do |pool|
-          pool.migration_context.migrations_status.each do |state, version, migration|
-            $stdout.puts(format("%-8s %-16s %s", state, version, migration))
-          end
-        end
+      if database.rollback!(identifier)
+        report(identifier, "rolled back, wrote #{relative(database.schema_path(identifier))}")
+      elsif database.migration_status(identifier) == "missing"
+        report(identifier, "nothing to roll back: #{relative(database.file_path(:migration, identifier))} does not exist")
+      else
+        report(identifier, "nothing to roll back")
       end
     end
 
-    # Creates each database if missing and loads its schema when it is behind.
-    def prepare
-      each_database do |name|
-        tasks.create(database.db_config(name)) unless database_exists?(name)
-        database.load_schema!(name) if database.needs_migration?(name)
-      end
+    def schema(identifier)
+      report(identifier, "wrote #{relative(database.dump_schema!(identifier))}")
     end
 
-    # Writes db/<database>_migrate/<timestamp>_<name>.rb (db/migrate/ for the primary database).
-    def new_migration
-      name = arguments.first.to_s
-      abort("bin/db: usage: bin/db new_migration create_widgets [--database NAME]") unless name.match?(MIGRATION_NAME)
-
-      directory = database.migrations_path(database_name || database.primary_name)
-      directory.mkpath
-      path = directory.join("#{Time.now.utc.strftime("%Y%m%d%H%M%S")}_#{name}.rb")
-      File.write(
-        path,
-        <<~RUBY
-          # frozen_string_literal: true
-
-          class #{name.camelize} < ActiveRecord::Migration[#{ActiveRecord::Migration.current_version}]
-            def change
-            end
-          end
-        RUBY
+    def status(identifier)
+      $stdout.puts(
+        format(
+          "%-16s %-8s %s",
+          identifier,
+          database.migration_status(identifier),
+          relative(database.file_path(:migration, identifier))
+        )
       )
-      $stdout.puts("created #{path.relative_path_from(Application.root)}")
     end
 
-    # Removes --database NAME or --database=NAME from arguments (mutating it) and returns NAME.
-    #
-    #   extract_database_name(%w[2 --database analytics])  # => "analytics"; arguments now ["2"]
-    #   extract_database_name(%w[2])                        # => nil
-    #   extract_database_name(%w[--database])               # aborts: --database needs a NAME
-    def extract_database_name(arguments)
-      index = arguments.index { |argument| argument.match?(DATABASE_OPTION) }
-      return unless index
+    def seed(identifier)
+      database.seed!(identifier)
+    end
 
-      value = arguments.delete_at(index)[DATABASE_OPTION, 1] || arguments.delete_at(index)
-      abort("bin/db: --database needs a NAME") if value.blank?
+    def reset(identifier)
+      drop(identifier)
+      create(identifier)
+      database.load_schema!(identifier)
+      seed(identifier) unless Application.env.test?
+    end
 
-      value
+    def prepare(identifier)
+      create(identifier) unless database_exists?(identifier)
+      migrate(identifier)
+    end
+
+    # Replaces db/migrate/<identifier>.rb with an empty <Identifier>Migration, unless the current
+    # one is still pending (replacing it would lose it).
+    def new_migration(identifier)
+      path = database.file_path(:migration, identifier)
+      if database.migration_status(identifier) == "pending"
+        abort("bin/db: #{relative(path)} is pending; run `bin/db migrate #{identifier}` first")
+      end
+
+      path.dirname.mkpath
+      path.write(MigrationFile.template("#{identifier.camelize}Migration"))
+      report(identifier, "created #{relative(path)}")
+    end
+
+    # Returns: the usage message listing every command
+    def usage
+      commands = COMMANDS.map { |name, description| format("  %-14s %s", name, description) }
+      ["usage: bin/db COMMAND IDENTIFIER...", "identifiers: #{database.names.join(", ")}", *commands].join("\n")
+    end
+
+    # Loads the schema when the file changed since it was last loaded (the test-environment migrate).
+    def load_schema_if_changed(identifier)
+      return if database.schema_up_to_date?(identifier)
+
+      database.load_schema!(identifier)
+      report(identifier, "loaded #{relative(database.schema_path(identifier))}")
+    end
+
+    def database_exists?(identifier)
+      database.with_pool(identifier) { |pool|
+        pool.with_connection { |connection| connection.select_value("SELECT 1") == 1 }
+      }
+    rescue ActiveRecord::NoDatabaseError
+      false
+    end
+
+    def report(identifier, message)
+      $stdout.puts("#{identifier}: #{message}")
+    end
+
+    # Returns: path relative to the app root, for messages
+    def relative(path)
+      path.relative_path_from(Application.root)
     end
 
     def database
@@ -158,32 +173,7 @@ module Application
     def tasks
       ActiveRecord::Tasks::DatabaseTasks
     end
-
-    # Returns: the --database one, or every database of the environment
-    def database_names
-      database_name ? [database_name] : database.names
-    end
-
-    def each_database(&block)
-      database_names.each(&block)
-    end
-
-    def dump_schema(name)
-      tasks.dump_schema(database.db_config(name), :ruby)
-    end
-
-    def load_schema
-      each_database { |name| database.load_schema!(name) }
-    end
-
-    def database_exists?(name)
-      database.with_pool(name) { |pool|
-        pool.with_connection { |connection| connection.select_value("SELECT 1") == 1 }
-      }
-    rescue ActiveRecord::NoDatabaseError
-      false
-    end
   end
 end
 
-Application::DatabaseCli.new(argv: ARGV).call
+Application::DatabaseCli.new(argv: ARGV).call if $PROGRAM_NAME == __FILE__

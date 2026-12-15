@@ -15,7 +15,7 @@ Update the "Domain" section below as features land.
 | Language | Ruby 4.0.5 (`.ruby-version`) |
 | Web | Roda 3.x on Rack 3, served by Puma 8 (`config/puma.rb`) |
 | HTTP layer | Rails-style: route file per controller → one Action class per route |
-| Database | PostgreSQL via ActiveRecord 8.1 (no Rails); multiple named databases per env in `config/database.yml` + `DATABASE_URL`/`<NAME>_DATABASE_URL` |
+| Database | PostgreSQL via ActiveRecord 8.1 (no Rails); one or more databases per env in `config/database.yml`, keyed by identifier (`inventory`) + `DATABASE_URL`/`<IDENTIFIER>_DATABASE_URL` |
 | Config | dotenv, layered files in `config/`: `.env.<env>.local` > `.env.<env>` > `.env.local` (not in test) > `.env` (real ENV wins over all) |
 | Autoload | Zeitwerk for `app/<layer>/` only → `Application::<Layer>::` (see Layout) |
 | Tests | Minitest 6 + Rack::Test, transactional per test, SimpleCov |
@@ -32,8 +32,8 @@ bin/routes [FILTER]               # every route in match order: verb, path, cont
 bin/test                          # all tests; bin/test test/lib -n /slugify/ for a subset
 bin/check                         # rubocop + tests: run before every commit
 bundle exec rubocop -a [PATH...]  # format and fix style (bin/ scripts included)
-bin/db create|drop|migrate|rollback [N]|seed|reset|status|prepare|new_migration NAME [--database NAME]
-                                  # every database by default; rollback needs --database when there are several
+bin/db create|drop|migrate|rollback|schema|seed|reset|status|prepare|new_migration IDENTIFIER...
+                                  # IDENTIFIER = database.yml key (inventory); at least one required
 ```
 
 `APP_ENV` (`development` default, `test`, `production`) selects the environment — not `RACK_ENV`.
@@ -59,7 +59,7 @@ app/models/<model>.rb              Application::Models::<Model>
 app/queries/<model>_query.rb       Application::Queries::<Model>Query
 app/services/<thing>.rb            Application::Services::<Thing>
 lib/application.rb                 boot, config, logger, accessors (Application.env/.paths/.database/...)
-lib/application/*.rb               Version, Environment, Path, Database (required, not autoloaded)
+lib/application/*.rb               Version, Environment, Path, Database, MigrationFile (required, not autoloaded)
 lib/roda/router.rb                 Application::Router < Roda (required, not autoloaded)
 lib/roda/plugins/*.rb              local Roda plugins (action_dispatch, controller_routes, method_override, mime_type_to_format_type, response_time)
 lib/ruby/*.rb                      core extensions (Hash#dig!/#fetch!, String#slugify)
@@ -67,8 +67,9 @@ lib/gems/setup.rb                  loads lib/gems/<gem>.rb files in dependency o
 lib/gems/<gem>.rb                  per-gem requires/config (dotenv, active_support, active_record, zeitwerk)
 config/application.rb              fills Application.config (required by boot! after gem setup)
 config/version.yml                 app version (Application.version)
-db/migrate/, db/schema.rb          primary database migrations; schema is dumped by bin/db migrate, loaded in test
-db/<name>_migrate/, db/<name>_schema.rb  same, for each other database in config/database.yml
+db/{migrate,schemas,seeds}/<identifier>.rb  one file per database identifier: the one current migration (SHA1-tracked), schema dump, seed
+db/example_migration.rb            reference of every migration operation; never run by bin/db
+lib/application/migration_file.rb  Application::MigrationFile: runs/reverts the migration file once per SHA1
 test/<mirror of source path>_test.rb, test/support/  TestCase, RequestTestCase, TestDatabase
 test/coverage/                     SimpleCov output (gitignored)
 config/.env.example                every environment variable the app reads, with defaults
@@ -89,7 +90,7 @@ bin/pry, bin/firefly_server       personal dev tools (pry with the app booted; a
 - **Gem setup lives in `lib/gems/<gem>.rb`**: any gem needing a custom `require` or configuration
   gets its own file there, added to `lib/gems/setup.rb` after the files it depends on.
   Keep `lib/application.rb` free of gem setup.
-- **Databases**: `config/database.yml` is env → database name → settings; the first is primary
+- **Databases**: `config/database.yml` is env → database identifier (name without env: `inventory`) → settings; the first is primary
   (`ActiveRecord::Base`). A model on another database inherits an abstract class in `app/models/`
   that calls `connects_to(database: {writing: Application.database.db_config(:name)})` — pass the
   config object, never a symbol (ActiveRecord resolves symbols against `RAILS_ENV`, not `APP_ENV`).

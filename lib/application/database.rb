@@ -1,26 +1,31 @@
 # frozen_string_literal: true
 
+require("digest")
 require("erb")
 require("yaml")
 
 module Application
   # Reads config/database.yml (ERB + YAML) and connects ActiveRecord.
   #
-  # Each environment holds one or more named databases (Rails' three-tier
-  # format); a flat environment block is treated as a single "primary"
-  # database. The first database of an environment is the primary one, which
+  # Each environment holds one or more databases keyed by identifier (Rails'
+  # three-tier format; a flat environment block is treated as a single
+  # "primary" database). The identifier names the database without its
+  # environment: `inventory` is inventory_development, inventory_test, ...
+  # The first database of an environment is the primary one, which
   # ActiveRecord::Base connects to. Other databases are reached through an
   # abstract model class that calls
   #   connects_to(database: {writing: Application.database.db_config(:analytics)})
   #
   # Per database (current environment only):
-  # - DATABASE_URL (primary) or <NAME>_DATABASE_URL (others) overrides the
-  #   file's settings; production requires it.
-  # - migrations live in db/migrate (primary) or db/<name>_migrate, unless the
-  #   block sets migrations_paths.
-  # - the schema is dumped to db/schema.rb (primary) or db/<name>_schema.rb.
+  # - DATABASE_URL (primary) or <IDENTIFIER>_DATABASE_URL (others) overrides
+  #   the file's settings; production requires it.
+  # - its files are db/<folder>/<identifier>.rb (FOLDERS): the one current
+  #   migration (see MigrationFile), the schema dump and the seeds.
   class Database
     PRIMARY = "primary"
+    FOLDERS = {migration: "migrate", schema: "schemas", seed: "seeds"}.freeze
+    # First line of every schema dump: the SHA1 of the migration file the schema includes.
+    SCHEMA_HEADER = "# #{MigrationFile::METADATA_KEY}: "
 
     attr_accessor(:env, :path)
 
@@ -30,13 +35,12 @@ module Application
       self.path = path
     end
 
-    # Every environment of the file, each normalized to named databases with their
-    # migrations_paths filled in (and url, from DATABASE_URL/<NAME>_DATABASE_URL, for the
-    # current environment). The `default` key is dropped.
+    # Every environment of the file, each normalized to databases keyed by identifier (with
+    # url, from DATABASE_URL/<IDENTIFIER>_DATABASE_URL, for the current environment). The
+    # `default` key is dropped.
     #
     #   configurations
-    #   # => {"development" => {"primary" => {"adapter" => "postgresql", "database" => "inventory_development",
-    #   #                                    "migrations_paths" => ".../db/migrate"}},
+    #   # => {"development" => {"inventory" => {"adapter" => "postgresql", "database" => "inventory_development"}},
     #   #     "test" => {...}, "production" => {...}}
     def configurations
       @configurations ||= begin
@@ -48,7 +52,7 @@ module Application
       end
     end
 
-    # Database names of the current environment, primary first.
+    # Database identifiers of the current environment, primary first.
     def names
       environment_configurations.keys
     end
@@ -60,9 +64,9 @@ module Application
     # The settings Hash of one database; KeyError naming the known databases otherwise.
     #
     #   configuration              # => {"adapter" => "postgresql", "database" => "inventory_development", ...}
-    #   configuration(:analytics)  # KeyError: ... has no "analytics" database for "development" (found: ["primary"])
+    #   configuration(:analytics)  # KeyError: ... has no "analytics" database for "development" (found: ["inventory"])
     #
-    # name: a database name of the current environment
+    # name: a database identifier of the current environment
     def configuration(name = primary_name)
       environment_configurations.fetch(name.to_s) do
         raise(
@@ -77,7 +81,7 @@ module Application
     #
     #   connects_to(database: {writing: Application.database.db_config(:analytics)})
     #
-    # name: a database name of the current environment
+    # name: a database identifier of the current environment
     # Returns: ActiveRecord::DatabaseConfigurations::HashConfig
     def db_config(name = primary_name)
       configuration(name)
@@ -95,16 +99,73 @@ module Application
       ActiveRecord::Base.establish_connection(db_config)
     end
 
-    # name: a database name of the current environment
-    # Returns: a Pathname (the first of the database's migrations_paths)
-    def migrations_path(name = primary_name)
-      Pathname.new(Array(db_config(name).migrations_paths).first)
+    # The file of one kind for one database: every bin/db command finds its file this way.
+    #
+    #   file_path(:migration, :inventory)  # => #<Pathname .../db/migrate/inventory.rb>
+    #   file_path(:schema, :inventory)     # => #<Pathname .../db/schemas/inventory.rb>
+    #   file_path(:seed)                   # => #<Pathname .../db/seeds/inventory.rb> (primary)
+    #   file_path(:fixture, :inventory)    # KeyError: Application::Database: unknown file kind :fixture; expected ...
+    #   file_path(:schema, :missing)       # KeyError: ... has no "missing" database for "development" ...
+    #
+    # kind: a key of FOLDERS
+    # name: a database identifier of the current environment
+    # Returns: a Pathname (the file may not exist)
+    def file_path(kind, name = primary_name)
+      folder = FOLDERS.fetch(kind) do
+        raise(KeyError, "#{self.class}: unknown file kind #{kind.inspect}; expected one of #{FOLDERS.keys.inspect}")
+      end
+      configuration(name)
+      Application.paths.db.join(folder, "#{name}.rb")
     end
 
-    # name: a database name of the current environment
-    # Returns: db/schema.rb (primary) or db/<name>_schema.rb
+    # name: a database identifier of the current environment
+    # Returns: db/schemas/<name>.rb
     def schema_path(name = primary_name)
-      Application.paths.db.join(db_config(name).schema_dump)
+      file_path(:schema, name)
+    end
+
+    # name: a database identifier of the current environment
+    # Returns: MigrationFile for db/migrate/<name>.rb
+    def migration_file(name = primary_name)
+      MigrationFile.new(path: file_path(:migration, name))
+    end
+
+    # Runs the database's migration file when it is pending, then dumps the schema.
+    #
+    # name: a database identifier of the current environment
+    # Returns: true when the migration ran
+    def migrate!(name = primary_name)
+      ran = with_pool(name) { |pool| migration_file(name).up!(pool) }
+      dump_schema!(name) if ran
+      ran
+    end
+
+    # Reverts the database's applied migration file, then dumps the schema.
+    #
+    # name: a database identifier of the current environment
+    # Returns: true when the migration was reverted
+    def rollback!(name = primary_name)
+      ran = with_pool(name) { |pool| migration_file(name).down!(pool) }
+      dump_schema!(name) if ran
+      ran
+    end
+
+    # name: a database identifier of the current environment
+    # Returns: one of MigrationFile::STATUSES
+    def migration_status(name = primary_name)
+      with_pool(name) { |pool| migration_file(name).status(pool) }
+    end
+
+    # Loads db/seeds/<name>.rb when it exists.
+    #
+    # name: a database identifier of the current environment
+    # Returns: true when a seed file was loaded
+    def seed!(name = primary_name)
+      path = file_path(:seed, name)
+      return false unless path.file?
+
+      load(path.to_s)
+      true
     end
 
     # Points ActiveRecord::Tasks::DatabaseTasks (used by bin/db and the test
@@ -116,32 +177,81 @@ module Application
       tasks.env = env.to_s
       tasks.root = Application.root.to_s
       tasks.db_dir = Application.paths.db.to_s
-      tasks.migrations_paths = [migrations_path.to_s]
       tasks.database_configuration = configurations
-      ActiveRecord::Migrator.migrations_paths = tasks.migrations_paths
       tasks
     end
 
-    # Points ActiveRecord::Base at one database for the block (yielding its
-    # pool), then back at the primary. For bin/db and test setup only.
+    # Yields the pool of one database. When ActiveRecord::Base already uses that database its
+    # own pool is yielded, so an open transaction (a test's) is kept; otherwise ActiveRecord::Base
+    # points at the database for the block and then back at the primary (a temporary pool, which
+    # replaces the current one). For bin/db and test setup only.
     #
-    #   with_pool(:analytics) { |pool| pool.migration_context.needs_migration? }
+    #   with_pool(:analytics) { |pool| migration_file(:analytics).status(pool) }
     #
-    # name: a database name of the current environment
+    # name: a database identifier of the current environment
     # block: pool is an ActiveRecord::ConnectionAdapters::ConnectionPool
     # Returns: the block's value
     def with_pool(name = primary_name, &block)
-      configure_tasks!.with_temporary_pool_for_each(env: env.to_s, name: db_config(name).name, &block)
+      config = db_config(name)
+      # The established pool (not `connected?`: connections open lazily, on the first query).
+      current = ActiveRecord::Base.connection_handler.retrieve_connection_pool(
+        ActiveRecord::Base.connection_specification_name
+      )&.db_config
+      if current && current.env_name == config.env_name && current.name == config.name
+        return yield(ActiveRecord::Base.connection_pool)
+      end
+
+      configure_tasks!.with_temporary_pool_for_each(env: env.to_s, name: config.name, &block)
     end
 
-    # name: a database name of the current environment
+    # Loads db/schemas/<name>.rb (replacing the tables it defines) and marks the migration whose
+    # SHA1 its header records as applied, so `bin/db migrate` does not run it again.
+    #
+    # name: a database identifier of the current environment
     def load_schema!(name = primary_name)
-      with_pool(name) { configure_tasks!.load_schema(db_config(name), :ruby, schema_path(name).to_s) }
+      path = schema_path(name)
+      with_pool(name) do |pool|
+        configure_tasks!.load_schema(db_config(name), :ruby, path.to_s)
+        header = path.each_line.first.to_s
+        digest = header.start_with?(SCHEMA_HEADER) ? header.delete_prefix(SCHEMA_HEADER).strip : ""
+        migration_file(name).record!(pool, digest)
+      end
     end
 
-    # name: a database name of the current environment
-    def needs_migration?(name = primary_name)
-      with_pool(name) { |pool| pool.migration_context.needs_migration? }
+    # Writes the database's current schema as Ruby (ActiveRecord::Schema). Its first line records
+    # the applied migration's SHA1 (SCHEMA_HEADER, empty when none), for load_schema!. Writing
+    # schema_path(name) also records the file as loaded, so schema_up_to_date? stays true.
+    #
+    #   dump_schema!(:inventory)                         # => #<Pathname .../db/schemas/inventory.rb>
+    #   dump_schema!(:inventory, path: tmp.join("a.rb"))  # => #<Pathname .../a.rb>
+    #
+    # name: a database identifier of the current environment
+    # path: file to write (default schema_path(name)); its directory is created if missing
+    # Returns: path
+    def dump_schema!(name = primary_name, path: schema_path(name))
+      path.dirname.mkpath
+      with_pool(name) do |pool|
+        path.open("w:utf-8") do |file|
+          file.puts("#{SCHEMA_HEADER}#{migration_file(name).applied_digest(pool)}".strip)
+          ActiveRecord::SchemaDumper.dump(pool, file)
+        end
+        if path == schema_path(name)
+          pool.internal_metadata.create_table_and_set_flags(env.to_s, Digest::SHA1.hexdigest(path.read))
+        end
+      end
+      path
+    end
+
+    # False when db/schemas/<name>.rb changed since it was last loaded into (or dumped from) the
+    # database.
+    #
+    # name: a database identifier of the current environment
+    def schema_up_to_date?(name = primary_name)
+      path = schema_path(name)
+      with_pool(name) do |pool|
+        metadata = pool.internal_metadata
+        metadata.table_exists? && metadata[:schema_sha1] == Digest::SHA1.hexdigest(path.read)
+      end
     end
 
     # True when every connected database answers `SELECT 1`; logs and returns false otherwise.
@@ -167,15 +277,10 @@ module Application
     # name: the database name within that environment
     # primary: name of the environment's primary database
     # config: the database's settings Hash from the file
-    # Returns: config with migrations_paths defaulted and url added when set
+    # Returns: config with url added when set
     def complete(env_name, name, primary, config)
-      config = config.merge("migrations_paths" => default_migrations_path(name, primary)) { |_key, own| own }
       url = (env_name == env.to_s) ? database_url(name, primary) : nil
       url ? config.merge("url" => url) : config
-    end
-
-    def default_migrations_path(name, primary)
-      Application.paths.db.join((name == primary) ? "migrate" : "#{name}_migrate").to_s
     end
 
     # Returns: ActiveRecord::DatabaseConfigurations
@@ -183,10 +288,11 @@ module Application
       @database_configurations ||= ActiveRecord::DatabaseConfigurations.new(configurations)
     end
 
-    # Returns: the URL from DATABASE_URL (primary) or <NAME>_DATABASE_URL, or nil when unset or blank.
+    # Returns: the URL from DATABASE_URL (primary) or <IDENTIFIER>_DATABASE_URL, or nil when unset or blank.
     def database_url(name, primary)
       variable = (name == primary) ? "DATABASE_URL" : "#{name.upcase}_DATABASE_URL"
-      url = (name == primary) ? ENV["DATABASE_URL"] : ENV["#{name.upcase}_DATABASE_URL"]
+      # DATABASE_URL is read literally so test/env_example_test.rb sees it.
+      url = (name == primary) ? ENV["DATABASE_URL"] : ENV[variable]
       raise(KeyError, "#{self.class}: #{variable} is required in production") if env.production? && url.blank?
 
       url.presence
