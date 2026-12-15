@@ -13,6 +13,25 @@ module Application
       result = nil
       within_rollback(ActiveRecord::Base.connection_handler.connection_pool_list(:all)) { result = super }
       result
+    ensure
+      Models::Current.reset
+    end
+
+    # Returns: the primary database's connection (the one holding the test's transaction)
+    def connection
+      ActiveRecord::Base.lease_connection
+    end
+
+    # Creates the organization (inside the test's transaction) and runs the block with it as
+    # Current.organization.
+    #
+    #   with_organization { |acme| acme.subdomain }  # => "acme"
+    #   with_organization("globex") { Models::Current.organization.subdomain }  # => "globex"
+    #
+    # Returns: the block's value
+    def with_organization(subdomain = "acme")
+      organization = Models::Organization.find_or_create_by!(subdomain: subdomain) { |record| record.name = subdomain.titleize }
+      Models::Current.set(organization: organization) { yield(organization) }
     end
 
     # Temporarily replaces `name` on one object (Minitest 6 has no #stub); the original method (or

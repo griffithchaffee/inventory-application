@@ -5,7 +5,7 @@ Primary context for LLM agents. Read this first; open `docs/` only when the task
 ## Project
 
 Inventory application. Status: skeleton — boots, serves `GET /health` and a stubbed `users` resource
-(7 REST routes, no model yet).
+(7 REST routes, no model yet). Multi-tenant: organizations share tables, keyed by subdomain.
 Update the "Domain" section below as features land.
 
 ## Stack
@@ -43,7 +43,9 @@ bin/db create|drop|migrate|rollback|schema|seed|reset|status|prepare|new_migrati
 ```
 config.ru → config/boot.rb → Application.boot! → Application::Router (frozen)
   ResponseTime middleware (x-request-id, one log line per request)
-  → route block: r.dispatch_routes   # Roda hash_branches/hash_paths, one lookup per segment; static beats :param
+  → route block: Current.set(organization: organization) { r.dispatch_routes }, then Current.reset
+     organization: from the subdomain (404 if unknown; bare domain = none)
+     dispatch_routes: Roda hash_branches/hash_paths, one lookup per segment; static beats :param
   → app/routes/<name>.rb: define_controller_routes(:<name>) { get("/<name>/:id", action: :show) }
   → Controllers::<Name>Controller + Actions::<Name>::ShowAction (resolved at boot)
   → action_instance.render   # return value is the response body
@@ -61,7 +63,7 @@ app/services/<thing>.rb            Application::Services::<Thing>
 lib/application.rb                 boot, config, logger, accessors (Application.env/.paths/.database/...)
 lib/application/*.rb               Version, Environment, Path, Database, MigrationFile (required, not autoloaded)
 lib/roda/router.rb                 Application::Router < Roda (required, not autoloaded)
-lib/roda/plugins/*.rb              local Roda plugins (action_dispatch, controller_routes, method_override, mime_type_to_format_type, response_time)
+lib/roda/plugins/*.rb              local Roda plugins (action_dispatch, controller_routes, method_override, mime_type_to_format_type, organization, response_time)
 lib/ruby/*.rb                      core extensions (Hash#dig!/#fetch!, String#slugify)
 lib/gems/setup.rb                  loads lib/gems/<gem>.rb files in dependency order (required by boot!)
 lib/gems/<gem>.rb                  per-gem requires/config (dotenv, active_support, active_record, zeitwerk)
@@ -73,6 +75,7 @@ lib/application/migration_file.rb  Application::MigrationFile: runs/reverts the 
 test/<mirror of source path>_test.rb, test/support/  TestCase, RequestTestCase, TestDatabase
 test/coverage/                     SimpleCov output (gitignored)
 config/.env.example                every environment variable the app reads, with defaults
+config/.env.test                   committed test defaults (APP_DOMAIN=example.org, rack-test's host)
 docs/                              architecture.md, conventions.md, decisions.md (current decisions + rejected alternatives)
 bin/pry, bin/firefly_server       personal dev tools (pry with the app booted; alternative auto-restart server), deliberately not in bin/help
 .claude/settings.json              shared Claude Code permissions + hooks (per-user overrides: settings.local.json, gitignored)
@@ -94,6 +97,15 @@ bin/pry, bin/firefly_server       personal dev tools (pry with the app booted; a
   (`ActiveRecord::Base`). A model on another database inherits an abstract class in `app/models/`
   that calls `connects_to(database: {writing: Application.database.db_config(:name)})` — pass the
   config object, never a symbol (ActiveRecord resolves symbols against `RAILS_ENV`, not `APP_ENV`).
+- **Organization-owned data** (decisions.md: Shared tables keyed by organization subdomain): a model
+  whose table has `organization_subdomain` inherits `Models::OrganizationRecord`. The table column is
+  `string NOT NULL` with a foreign key to `organizations.subdomain` (`on_update: :cascade`) and every
+  index leads with it (`test/db/organization_tables_test.rb` enforces this). Set `Models::Current`
+  only with `Current.set(organization: o) { }`, never by assignment. Cross-organization code uses
+  `OrganizationRecord.allow_cross_organization_queries { }`; there is no global switch.
+  Calls that build no records (`pluck`, `ids`, calculations, `exists?`, `update_all`, `delete_all`,
+  `insert_all`, `update_columns`, `delete`, `touch`, raw SQL) bypass the guard on unscoped relations;
+  a `select` must include `organization_subdomain` (the guard raises otherwise).
 - **Environment variables**: every one the code reads is listed in `config/.env.example` with its default
   (`test/env_example_test.rb` enforces this). Variables custom to this app start with `APP_`
   (`APP_LOG_LEVEL`, `APP_DB_HOST`); library/platform ones keep their own names (`DATABASE_URL`, `PORT`).
@@ -157,7 +169,14 @@ When you learn or decide something future sessions need, update docs in the same
 
 ## Domain
 
-No models yet. Add one line per model/concept: `Models::X` — purpose, key relations.
+Add one line per model/concept: `Models::X` — purpose, key relations.
+
+- `Models::Organization` — customer organization; primary key `subdomain` (served at
+  `<subdomain>.APP_DOMAIN`), `name`; not organization-scoped.
+- `Models::OrganizationRecord` — abstract base for organization-owned models (`belongs_to :organization`
+  via `organization_subdomain`); default scope to `Current.organization` (raises
+  `Models::OrganizationScopeError` without one) and checks every row loaded, saved or destroyed.
+- `Models::Current` — `ActiveSupport::CurrentAttributes`: `organization`, `cross_organization_queries`.
 
 - `users` (routes/controller/actions only) — REST scaffold; actions are stubs (index returns
   `users: []`, create/update/destroy only redirect). Replace when `Models::User` lands.

@@ -22,14 +22,23 @@ module Application
     plugin(:halt)
     plugin(:action_dispatch, actions_module: -> { Actions }, controllers_module: -> { Controllers })
     plugin(:controller_routes)
+    plugin(
+      :organization,
+      domain: Application.config.domain,
+      find: -> (subdomain) { Models::Organization.find_by(subdomain: subdomain) }
+    )
 
     plugin(:not_found) do
       response["content-type"] = NOT_FOUND_TYPE
       NOT_FOUND_BODY
     end
 
+    # Current.organization is set for the request and reset afterwards, whatever ran inside: the
+    # request boundary, so per-request state can never reach the next request on this thread.
     route do |r|
-      r.dispatch_routes
+      Models::Current.set(organization: organization) { r.dispatch_routes }
+    ensure
+      Models::Current.reset
     end
   end
 end

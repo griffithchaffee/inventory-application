@@ -87,6 +87,28 @@ do not propose these again without new information), **Revisit if** (when reopen
 - Caveat: a database that missed a migration file cannot replay it later, so deploy each migration
   before replacing it.
 
+## Shared tables keyed by organization subdomain
+- Rule: all organizations share one database and its tables. `organizations` has the string primary key
+  `subdomain` (lowercase DNS label, check constraint); organization-owned tables have
+  `organization_subdomain` (NOT NULL, foreign key to `organizations.subdomain` with `on_update: :cascade`,
+  every index leading with it; `test/db/organization_tables_test.rb`) and their models inherit
+  `Models::OrganizationRecord`. Its default scope filters to `Current.organization` and raises
+  `OrganizationScopeError` without one; `after_find`/`before_save`/`before_destroy` raise when a row belongs to another
+  organization. `Current` is set only with `Current.set(...) { }`. `OrganizationRecord.allow_cross_organization_queries { }`
+  lifts scope and checks for a block on one thread; there is no global switch. Requests take the
+  organization from `<subdomain>.APP_DOMAIN`.
+- Why: one database, one connection pool and one migration for every organization (Puma threads share
+  the pool); subdomain keys make SQL readable (`WHERE organization_subdomain = 'acme'`); renames are
+  rare and cascade through the foreign keys; the result guard turns a missed scope into an error
+  instead of a leak.
+- Rejected: a database per organization (connections and migrations grow with organizations, a pool
+  per tenant); a schema per organization (catalog size, `search_path` leaks across pooled
+  connections); integer organization ids (less readable SQL); PostgreSQL row-level security (needs a
+  non-superuser app role and a per-transaction setting, too complicated; the result guard is
+  enough); a global cross-organization switch (would leak across threads).
+- Caveat: the guard only sees records ActiveRecord instantiates or saves with callbacks; `pluck`, `ids`, `count`/`sum`/`minimum`/other calculations, `exists?`, `update_all`, `delete_all`, `insert_all`, `update_columns`, `delete`, `touch` and raw SQL
+  on unscoped relations bypass it. A row loaded without `organization_subdomain` raises (fails closed).
+
 ## RuboCop as formatter and style checker
 - Rule: RuboCop with `DisabledByDefault: true` (`.rubocop.yml`): the Layout department plus only cops
   that enforce a CLAUDE.md rule (call parentheses including macros and `raise`, `def self.x`,

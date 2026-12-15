@@ -28,9 +28,5 @@ module Application
       klass = MigrationFile.new(path: Application.paths.db.join("example_migration.rb")).migration_class
       klass.new.migrate(direction)
     end
-
-    def connection
-      ActiveRecord::Base.lease_connection
-    end
   end
 end

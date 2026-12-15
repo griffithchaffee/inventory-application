@@ -2,7 +2,8 @@
 
 A Ruby web application for tracking inventory. It is currently a skeleton: it boots, connects to
 PostgreSQL and serves `GET /health` plus a stubbed `users` resource (REST routes whose actions
-don't persist anything yet). There are no domain models yet.
+don't persist anything yet). It is multi-tenant: each organization is served from its own subdomain and
+shares the database tables with the others. The only domain model so far is `Organization`.
 
 > **Keep this README current.** When you add a command, `bin/` script, environment variable,
 > directory, or change how the app is built or run, update this file in the same change. New or
@@ -21,6 +22,15 @@ bin/setup    # install gems, create and migrate the development and test databas
 bin/dev      # start Puma on http://localhost:9292, restarting when app/, lib/ or config/ change
 curl localhost:9292/health
 ```
+
+### Organizations
+
+Each organization is served from `<subdomain>.<APP_DOMAIN>`; `APP_DOMAIN` defaults to `localhost` outside
+production, where it must be set. `bin/db seed inventory` creates a development organization, so
+`http://acme.localhost:9292` is served as `acme` (browsers resolve `*.localhost` to your machine). The bare
+`http://localhost:9292` has no organization, and neither has a host outside `APP_DOMAIN` (an IP or
+internal hostname, so health probes work). An unknown or nested subdomain (`a.b.localhost`) gets a 404
+"Unknown organization".
 
 ## Common commands
 
@@ -66,6 +76,8 @@ later, so deploy each migration before replacing the file.
 - Minitest 6 with Rack::Test. Each test runs in a transaction that is rolled back afterwards.
 - Test files mirror source paths: `lib/ruby/string.rb` → `test/lib/ruby/string_test.rb`.
 - Base classes live in `test/support/`: `TestCase` for unit tests, `RequestTestCase` for HTTP.
+  `TestCase#with_organization("acme") { |organization| }` creates an organization and runs the block
+  with it as the current one; `Current` is reset after every test.
 - Minitest 6 has no `stub`; use the `TestCase` helpers `with_singleton_method`, `with_env` and
   `with_config`.
 - Coverage (SimpleCov) is written to `test/coverage/index.html`.
@@ -79,6 +91,8 @@ later, so deploy each migration before replacing the file.
   win over all of them, and production reads no `.env` files.
 - `config/.env.example` lists every variable the app reads, with its default. Copy what you need
   into `config/.env.local`, which git ignores.
+- `APP_DOMAIN` is the domain organizations are served under (`<subdomain>.<APP_DOMAIN>`). The test
+  environment sets `example.org` in the committed `config/.env.test`, rack-test's default host.
 - App-wide settings (`Application.config`) are set in `config/application.rb`.
 
 ## How the application is built
@@ -114,7 +128,7 @@ See `app/routes/health.rb` for a complete example.
 | `app/models/`, `app/queries/`, `app/services/` | Domain models, query objects, service objects |
 | `lib/application.rb`, `lib/application/` | Boot sequence, environment, paths, database, version |
 | `lib/gems/` | Setup for each gem that needs a custom require or configuration |
-| `lib/roda/router.rb`, `lib/roda/plugins/` | The Roda router (`Application::Router`) and the Roda plugins written for this app |
+| `lib/roda/router.rb`, `lib/roda/plugins/` | The Roda router (`Application::Router`) and the Roda plugins written for this app (including `organization`, which maps the subdomain to an organization) |
 | `lib/ruby/` | Core extensions (for example `String#slugify`) |
 | `config/` | Puma, databases, version, dotenv files, `application.rb` settings |
 | `db/` | One migration, schema dump and seed file per database identifier, plus `example_migration.rb` |

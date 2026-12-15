@@ -92,9 +92,5 @@ module Application
     def pool
       ActiveRecord::Base.connection_pool
     end
-
-    def connection
-      ActiveRecord::Base.lease_connection
-    end
   end
 end

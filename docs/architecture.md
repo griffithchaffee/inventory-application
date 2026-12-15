@@ -54,6 +54,7 @@ All of it hangs off `Application` accessors (memoized): `root`, `env`, `config`,
 | `method_override` | `lib/roda/plugins` | form POST with `_method=patch\|put\|delete` is routed as that verb |
 | `action_dispatch` | `lib/roda/plugins` | `r.set_controller_class`, `r.set_action_class`, `r.action_instance`, `r.route_params` |
 | `controller_routes` | `lib/roda/plugins` | `define_controller_routes` DSL, `r.dispatch_routes`, `Router.controller_routes` |
+| `organization` | `lib/roda/plugins` | `organization`: the organization for `<subdomain>.<domain>` (lookup injected as `find:`), 404 otherwise |
 | `not_found` | Roda | plain-text 404 |
 
 Available but **not yet wired**: `mime_type_to_format_type` (extension/Accept negotiation, 406).
@@ -78,8 +79,8 @@ Verbs: `get post put patch delete`. Paths are full and exact (no trailing slash)
 capture into `r.route_params["name"]`, always as the raw `String` (not URL-decoded, no type matching;
 controllers/actions convert, see docs/decisions.md: Route params are strings). Each route compiles
 into Roda's `hash_branches`/`hash_paths` tables, namespaced by path shape with params written `:`
-(`""`, `/users`, `/users/:`); the route block calls `r.dispatch_routes`, which walks them one segment at
-a time (one hash lookup per segment, independent of route count). At each position a static segment
+(`""`, `/users`, `/users/:`); the route block wraps `r.dispatch_routes` in `Current.set(organization: organization) { }`; `dispatch_routes` walks them
+one segment at a time (one hash lookup per segment, independent of route count). At each position a static segment
 wins over a `:param` regardless of definition order (`/users/new` vs `/users/:id`), and there is no
 backtracking once a segment matches. Param names are per route; the same verb on the same shape
 (`/users/:id`, `/users/:user_id`) raises at boot. No match returns nil → 404. Controller and action classes are
@@ -92,6 +93,33 @@ docs/decisions.md: Route table DSL compiled into Roda hash routing.
 `Actions::AbstractAction#render` returns the body. Helpers: `render_json(payload, status:)`,
 `render_html(body, status:)`, `render_redirect(location, status: 303)`, `escape_html(value)`,
 delegated `response`, `route_params`, `controller_instance`.
+
+## Organizations (shared tables)
+
+Every organization shares one database and its tables; rows are told apart by `organization_subdomain`
+(docs/decisions.md: Shared tables keyed by organization subdomain).
+
+- Request: the router passes `config.domain` (`APP_DOMAIN`, default `localhost`, required in
+  production; compared case-insensitively) and a `find:` lookup to `plugin(:organization, domain:, find:)`.
+  The plugin knows nothing about models: `organization` is nil on the bare domain and on hosts outside
+  it (IPs, internal hostnames: health probes), what `find` returns for `<subdomain>.<domain>`, and
+  halts 404 "Unknown organization" for an unknown or nested subdomain. The route block runs the request in `Current.set(organization:)`, so
+  everything below sees it, and calls `Current.reset` in an `ensure`; `/health` works without an organization.
+- `Models::Current` (`ActiveSupport::CurrentAttributes`) holds `organization` and
+  `cross_organization_queries` per thread (`Thread.new` inside a request starts without them). There is no Rails executor: the
+  router resets it after every request and `TestCase` after every test, and it is only ever set with
+  `Current.set(...) { }`.
+- `Models::OrganizationRecord` (abstract) is the base of organization-owned models. Its default scope
+  filters to `Current.organization` and raises `OrganizationScopeError` when none is set (fails
+  closed). `before_validation` and `before_save` fill `organization_subdomain` (`save(validate: false)` skips
+  the first). `after_find`, `before_save` and `before_destroy` run
+  `verify_organization!`, which raises when a row belongs to another organization, or when
+  `organization_subdomain` was not selected (it cannot be checked, so it fails closed). `OrganizationRecord.allow_cross_organization_queries { }`
+  lifts the scope and the checks for the block, on this thread only.
+- The guard only sees records ActiveRecord instantiates or saves with callbacks: `pluck`, `ids`, `count`/`sum`/`minimum`/other calculations, `exists?`, `update_all`, `delete_all`, `insert_all`, `update_columns`, `delete`, `touch` and raw SQL on
+  unscoped relations are not covered.
+- `Models::Organization` is keyed by its `subdomain` string (lowercase DNS label, also a check
+  constraint) and is not organization-scoped.
 
 ## Database
 

@@ -17,6 +17,7 @@ $stdout.puts(
         bin/dev
         PORT=3000 bin/dev
         curl localhost:9292/health
+        curl http://acme.localhost:9292/    # organization acme (created by bin/db seed inventory)
         APP_ENV=test bin/console
         bin/routes
         bin/routes users#
@@ -53,6 +54,8 @@ $stdout.puts(
       APP_ENV selects the environment: development (default), test, production.
       Every variable the app reads is listed with its default in config/.env.example;
       put local overrides in config/.env.local (gitignored).
+      APP_DOMAIN (default localhost) is the domain organizations are served under:
+      <subdomain>.APP_DOMAIN, e.g. http://acme.localhost:9292; the bare domain has no organization.
 
         APP_LOG_LEVEL=debug bin/dev
 
