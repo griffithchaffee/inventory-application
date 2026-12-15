@@ -2,7 +2,8 @@
 
 A Ruby web application for tracking inventory. It is currently a skeleton: it boots, connects to
 PostgreSQL and serves `GET /health` plus a stubbed `users` resource (REST routes whose actions
-don't persist anything yet). There are no domain models yet.
+don't persist anything yet). It is multi-tenant: each organization is served from its own subdomain and
+shares the database tables with the others. The only domain model so far is `Organization`.
 
 > **Keep this README current.** When you add a command, `bin/` script, environment variable,
 > directory, or change how the app is built or run, update this file in the same change. New or
@@ -22,6 +23,15 @@ bin/dev      # start Puma on http://localhost:9292, restarting when app/, lib/ o
 curl localhost:9292/health
 ```
 
+### Organizations
+
+Each organization is served from `<subdomain>.<APP_DOMAIN>`; `APP_DOMAIN` defaults to `localhost` outside
+production, where it must be set. `bin/db seed inventory` creates a development organization, so
+`http://acme.localhost:9292` is served as `acme` (browsers resolve `*.localhost` to your machine). The bare
+`http://localhost:9292` has no organization, and neither has a host outside `APP_DOMAIN` (an IP or
+internal hostname, so health probes work). An unknown or nested subdomain (`a.b.localhost`) gets a 404
+"Unknown organization".
+
 ## Common commands
 
 | Command | What it does |
@@ -39,24 +49,35 @@ curl localhost:9292/health
 
 ### Database
 
-`bin/db` acts on every database in `config/database.yml` unless you pass `--database NAME`.
+`bin/db COMMAND IDENTIFIER...` needs at least one database identifier: a key of `config/database.yml`,
+which is the database name without its environment (`inventory` is `inventory_development`,
+`inventory_test`, `inventory_production`). Each database has one file per folder:
+`db/migrate/<identifier>.rb` (the one current migration, no timestamped history),
+`db/schemas/<identifier>.rb` and `db/seeds/<identifier>.rb`. `db/example_migration.rb` shows every basic
+migration operation and is never run by `bin/db`.
 
 | Command | What it does |
 |---|---|
-| `bin/db create` / `drop` | Create or drop the databases |
-| `bin/db migrate` | Run pending migrations and dump the schema |
-| `bin/db rollback [N]` | Roll back N migrations (needs `--database` when there are several databases; not available in test) |
-| `bin/db status` | Show migration status |
-| `bin/db seed` | Load `db/seeds.rb`, if present |
-| `bin/db reset` | Drop, recreate, load the schema and seed (no seed in test) |
-| `bin/db prepare` | Create missing databases and load the schema where it is behind |
-| `bin/db new_migration NAME` | Generate a new migration file |
+| `bin/db create ID...` / `drop ID...` | Create or drop the databases |
+| `bin/db migrate ID...` | Run the migration file if it changed since it was last applied, then dump the schema |
+| `bin/db rollback ID...` | Revert the migration once (not available in test) |
+| `bin/db schema ID...` | Dump the schema without migrating |
+| `bin/db status ID...` | Show whether the migration is applied, pending or missing |
+| `bin/db seed ID...` | Load `db/seeds/<identifier>.rb`, if present |
+| `bin/db reset ID...` | Drop, recreate, load the schema and seed (no seed in test) |
+| `bin/db prepare ID...` | Create if missing, then migrate (in test: load the schema where it changed) |
+| `bin/db new_migration ID` | Replace `db/migrate/<identifier>.rb` with an empty migration (refused while it is pending) |
+
+Editing the migration file makes it pending again. A database that missed a migration cannot replay it
+later, so deploy each migration before replacing the file.
 
 ## Tests
 
 - Minitest 6 with Rack::Test. Each test runs in a transaction that is rolled back afterwards.
 - Test files mirror source paths: `lib/ruby/string.rb` → `test/lib/ruby/string_test.rb`.
 - Base classes live in `test/support/`: `TestCase` for unit tests, `RequestTestCase` for HTTP.
+  `TestCase#with_organization("acme") { |organization| }` creates an organization and runs the block
+  with it as the current one; `Current` is reset after every test.
 - Minitest 6 has no `stub`; use the `TestCase` helpers `with_singleton_method`, `with_env` and
   `with_config`.
 - Coverage (SimpleCov) is written to `test/coverage/index.html`.
@@ -70,6 +91,8 @@ curl localhost:9292/health
   win over all of them, and production reads no `.env` files.
 - `config/.env.example` lists every variable the app reads, with its default. Copy what you need
   into `config/.env.local`, which git ignores.
+- `APP_DOMAIN` is the domain organizations are served under (`<subdomain>.<APP_DOMAIN>`). The test
+  environment sets `example.org` in the committed `config/.env.test`, rack-test's default host.
 - App-wide settings (`Application.config`) are set in `config/application.rb`.
 
 ## How the application is built
@@ -105,10 +128,10 @@ See `app/routes/health.rb` for a complete example.
 | `app/models/`, `app/queries/`, `app/services/` | Domain models, query objects, service objects |
 | `lib/application.rb`, `lib/application/` | Boot sequence, environment, paths, database, version |
 | `lib/gems/` | Setup for each gem that needs a custom require or configuration |
-| `lib/roda/router.rb`, `lib/roda/plugins/` | The Roda router (`Application::Router`) and the Roda plugins written for this app |
+| `lib/roda/router.rb`, `lib/roda/plugins/` | The Roda router (`Application::Router`) and the Roda plugins written for this app (including `organization`, which maps the subdomain to an organization) |
 | `lib/ruby/` | Core extensions (for example `String#slugify`) |
 | `config/` | Puma, databases, version, dotenv files, `application.rb` settings |
-| `db/` | Migrations and schema |
+| `db/` | One migration, schema dump and seed file per database identifier, plus `example_migration.rb` |
 | `test/` | Tests mirroring the source tree, plus `test/support/` |
 | `docs/` | Architecture, conventions and decision records |
 

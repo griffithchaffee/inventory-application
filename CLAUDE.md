@@ -5,7 +5,7 @@ Primary context for LLM agents. Read this first; open `docs/` only when the task
 ## Project
 
 Inventory application. Status: skeleton — boots, serves `GET /health` and a stubbed `users` resource
-(7 REST routes, no model yet).
+(7 REST routes, no model yet). Multi-tenant: organizations share tables, keyed by subdomain.
 Update the "Domain" section below as features land.
 
 ## Stack
@@ -15,7 +15,7 @@ Update the "Domain" section below as features land.
 | Language | Ruby 4.0.5 (`.ruby-version`) |
 | Web | Roda 3.x on Rack 3, served by Puma 8 (`config/puma.rb`) |
 | HTTP layer | Rails-style: route file per controller → one Action class per route |
-| Database | PostgreSQL via ActiveRecord 8.1 (no Rails); multiple named databases per env in `config/database.yml` + `DATABASE_URL`/`<NAME>_DATABASE_URL` |
+| Database | PostgreSQL via ActiveRecord 8.1 (no Rails); one or more databases per env in `config/database.yml`, keyed by identifier (`inventory`) + `DATABASE_URL`/`<IDENTIFIER>_DATABASE_URL` |
 | Config | dotenv, layered files in `config/`: `.env.<env>.local` > `.env.<env>` > `.env.local` (not in test) > `.env` (real ENV wins over all) |
 | Autoload | Zeitwerk for `app/<layer>/` only → `Application::<Layer>::` (see Layout) |
 | Tests | Minitest 6 + Rack::Test, transactional per test, SimpleCov |
@@ -32,8 +32,8 @@ bin/routes [FILTER]               # every route in match order: verb, path, cont
 bin/test                          # all tests; bin/test test/lib -n /slugify/ for a subset
 bin/check                         # rubocop + tests: run before every commit
 bundle exec rubocop -a [PATH...]  # format and fix style (bin/ scripts included)
-bin/db create|drop|migrate|rollback [N]|seed|reset|status|prepare|new_migration NAME [--database NAME]
-                                  # every database by default; rollback needs --database when there are several
+bin/db create|drop|migrate|rollback|schema|seed|reset|status|prepare|new_migration IDENTIFIER...
+                                  # IDENTIFIER = database.yml key (inventory); at least one required
 ```
 
 `APP_ENV` (`development` default, `test`, `production`) selects the environment — not `RACK_ENV`.
@@ -43,7 +43,9 @@ bin/db create|drop|migrate|rollback [N]|seed|reset|status|prepare|new_migration 
 ```
 config.ru → config/boot.rb → Application.boot! → Application::Router (frozen)
   ResponseTime middleware (x-request-id, one log line per request)
-  → route block: r.dispatch_routes   # Roda hash_branches/hash_paths, one lookup per segment; static beats :param
+  → route block: Current.set(organization: organization) { r.dispatch_routes }, then Current.reset
+     organization: from the subdomain (404 if unknown; bare domain = none)
+     dispatch_routes: Roda hash_branches/hash_paths, one lookup per segment; static beats :param
   → app/routes/<name>.rb: define_controller_routes(:<name>) { get("/<name>/:id", action: :show) }
   → Controllers::<Name>Controller + Actions::<Name>::ShowAction (resolved at boot)
   → action_instance.render   # return value is the response body
@@ -59,19 +61,21 @@ app/models/<model>.rb              Application::Models::<Model>
 app/queries/<model>_query.rb       Application::Queries::<Model>Query
 app/services/<thing>.rb            Application::Services::<Thing>
 lib/application.rb                 boot, config, logger, accessors (Application.env/.paths/.database/...)
-lib/application/*.rb               Version, Environment, Path, Database (required, not autoloaded)
+lib/application/*.rb               Version, Environment, Path, Database, MigrationFile (required, not autoloaded)
 lib/roda/router.rb                 Application::Router < Roda (required, not autoloaded)
-lib/roda/plugins/*.rb              local Roda plugins (action_dispatch, controller_routes, method_override, mime_type_to_format_type, response_time)
+lib/roda/plugins/*.rb              local Roda plugins (action_dispatch, controller_routes, method_override, mime_type_to_format_type, organization, response_time)
 lib/ruby/*.rb                      core extensions (Hash#dig!/#fetch!, String#slugify)
 lib/gems/setup.rb                  loads lib/gems/<gem>.rb files in dependency order (required by boot!)
 lib/gems/<gem>.rb                  per-gem requires/config (dotenv, active_support, active_record, zeitwerk)
 config/application.rb              fills Application.config (required by boot! after gem setup)
 config/version.yml                 app version (Application.version)
-db/migrate/, db/schema.rb          primary database migrations; schema is dumped by bin/db migrate, loaded in test
-db/<name>_migrate/, db/<name>_schema.rb  same, for each other database in config/database.yml
+db/{migrate,schemas,seeds}/<identifier>.rb  one file per database identifier: the one current migration (SHA1-tracked), schema dump, seed
+db/example_migration.rb            reference of every migration operation; never run by bin/db
+lib/application/migration_file.rb  Application::MigrationFile: runs/reverts the migration file once per SHA1
 test/<mirror of source path>_test.rb, test/support/  TestCase, RequestTestCase, TestDatabase
 test/coverage/                     SimpleCov output (gitignored)
 config/.env.example                every environment variable the app reads, with defaults
+config/.env.test                   committed test defaults (APP_DOMAIN=example.org, rack-test's host)
 docs/                              architecture.md, conventions.md, decisions.md (current decisions + rejected alternatives)
 bin/pry, bin/firefly_server       personal dev tools (pry with the app booted; alternative auto-restart server), deliberately not in bin/help
 .claude/settings.json              shared Claude Code permissions + hooks (per-user overrides: settings.local.json, gitignored)
@@ -89,10 +93,19 @@ bin/pry, bin/firefly_server       personal dev tools (pry with the app booted; a
 - **Gem setup lives in `lib/gems/<gem>.rb`**: any gem needing a custom `require` or configuration
   gets its own file there, added to `lib/gems/setup.rb` after the files it depends on.
   Keep `lib/application.rb` free of gem setup.
-- **Databases**: `config/database.yml` is env → database name → settings; the first is primary
+- **Databases**: `config/database.yml` is env → database identifier (name without env: `inventory`) → settings; the first is primary
   (`ActiveRecord::Base`). A model on another database inherits an abstract class in `app/models/`
   that calls `connects_to(database: {writing: Application.database.db_config(:name)})` — pass the
   config object, never a symbol (ActiveRecord resolves symbols against `RAILS_ENV`, not `APP_ENV`).
+- **Organization-owned data** (decisions.md: Shared tables keyed by organization subdomain): a model
+  whose table has `organization_subdomain` inherits `Models::OrganizationRecord`. The table column is
+  `string NOT NULL` with a foreign key to `organizations.subdomain` (`on_update: :cascade`) and every
+  index leads with it (`test/db/organization_tables_test.rb` enforces this). Set `Models::Current`
+  only with `Current.set(organization: o) { }`, never by assignment. Cross-organization code uses
+  `OrganizationRecord.allow_cross_organization_queries { }`; there is no global switch.
+  Calls that build no records (`pluck`, `ids`, calculations, `exists?`, `update_all`, `delete_all`,
+  `insert_all`, `update_columns`, `delete`, `touch`, raw SQL) bypass the guard on unscoped relations;
+  a `select` must include `organization_subdomain` (the guard raises otherwise).
 - **Environment variables**: every one the code reads is listed in `config/.env.example` with its default
   (`test/env_example_test.rb` enforces this). Variables custom to this app start with `APP_`
   (`APP_LOG_LEVEL`, `APP_DB_HOST`); library/platform ones keep their own names (`DATABASE_URL`, `PORT`).
@@ -156,7 +169,14 @@ When you learn or decide something future sessions need, update docs in the same
 
 ## Domain
 
-No models yet. Add one line per model/concept: `Models::X` — purpose, key relations.
+Add one line per model/concept: `Models::X` — purpose, key relations.
+
+- `Models::Organization` — customer organization; primary key `subdomain` (served at
+  `<subdomain>.APP_DOMAIN`), `name`; not organization-scoped.
+- `Models::OrganizationRecord` — abstract base for organization-owned models (`belongs_to :organization`
+  via `organization_subdomain`); default scope to `Current.organization` (raises
+  `Models::OrganizationScopeError` without one) and checks every row loaded, saved or destroyed.
+- `Models::Current` — `ActiveSupport::CurrentAttributes`: `organization`, `cross_organization_queries`.
 
 - `users` (routes/controller/actions only) — REST scaffold; actions are stubs (index returns
   `users: []`, create/update/destroy only redirect). Replace when `Models::User` lands.

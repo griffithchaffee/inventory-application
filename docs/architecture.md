@@ -54,6 +54,7 @@ All of it hangs off `Application` accessors (memoized): `root`, `env`, `config`,
 | `method_override` | `lib/roda/plugins` | form POST with `_method=patch\|put\|delete` is routed as that verb |
 | `action_dispatch` | `lib/roda/plugins` | `r.set_controller_class`, `r.set_action_class`, `r.action_instance`, `r.route_params` |
 | `controller_routes` | `lib/roda/plugins` | `define_controller_routes` DSL, `r.dispatch_routes`, `Router.controller_routes` |
+| `organization` | `lib/roda/plugins` | `organization`: the organization for `<subdomain>.<domain>` (lookup injected as `find:`), 404 otherwise |
 | `not_found` | Roda | plain-text 404 |
 
 Available but **not yet wired**: `mime_type_to_format_type` (extension/Accept negotiation, 406).
@@ -78,8 +79,8 @@ Verbs: `get post put patch delete`. Paths are full and exact (no trailing slash)
 capture into `r.route_params["name"]`, always as the raw `String` (not URL-decoded, no type matching;
 controllers/actions convert, see docs/decisions.md: Route params are strings). Each route compiles
 into Roda's `hash_branches`/`hash_paths` tables, namespaced by path shape with params written `:`
-(`""`, `/users`, `/users/:`); the route block calls `r.dispatch_routes`, which walks them one segment at
-a time (one hash lookup per segment, independent of route count). At each position a static segment
+(`""`, `/users`, `/users/:`); the route block wraps `r.dispatch_routes` in `Current.set(organization: organization) { }`; `dispatch_routes` walks them
+one segment at a time (one hash lookup per segment, independent of route count). At each position a static segment
 wins over a `:param` regardless of definition order (`/users/new` vs `/users/:id`), and there is no
 backtracking once a segment matches. Param names are per route; the same verb on the same shape
 (`/users/:id`, `/users/:user_id`) raises at boot. No match returns nil → 404. Controller and action classes are
@@ -93,27 +94,65 @@ docs/decisions.md: Route table DSL compiled into Roda hash routing.
 `render_html(body, status:)`, `render_redirect(location, status: 303)`, `escape_html(value)`,
 delegated `response`, `route_params`, `controller_instance`.
 
+## Organizations (shared tables)
+
+Every organization shares one database and its tables; rows are told apart by `organization_subdomain`
+(docs/decisions.md: Shared tables keyed by organization subdomain).
+
+- Request: the router passes `config.domain` (`APP_DOMAIN`, default `localhost`, required in
+  production; compared case-insensitively) and a `find:` lookup to `plugin(:organization, domain:, find:)`.
+  The plugin knows nothing about models: `organization` is nil on the bare domain and on hosts outside
+  it (IPs, internal hostnames: health probes), what `find` returns for `<subdomain>.<domain>`, and
+  halts 404 "Unknown organization" for an unknown or nested subdomain. The route block runs the request in `Current.set(organization:)`, so
+  everything below sees it, and calls `Current.reset` in an `ensure`; `/health` works without an organization.
+- `Models::Current` (`ActiveSupport::CurrentAttributes`) holds `organization` and
+  `cross_organization_queries` per thread (`Thread.new` inside a request starts without them). There is no Rails executor: the
+  router resets it after every request and `TestCase` after every test, and it is only ever set with
+  `Current.set(...) { }`.
+- `Models::OrganizationRecord` (abstract) is the base of organization-owned models. Its default scope
+  filters to `Current.organization` and raises `OrganizationScopeError` when none is set (fails
+  closed). `before_validation` and `before_save` fill `organization_subdomain` (`save(validate: false)` skips
+  the first). `after_find`, `before_save` and `before_destroy` run
+  `verify_organization!`, which raises when a row belongs to another organization, or when
+  `organization_subdomain` was not selected (it cannot be checked, so it fails closed). `OrganizationRecord.allow_cross_organization_queries { }`
+  lifts the scope and the checks for the block, on this thread only.
+- The guard only sees records ActiveRecord instantiates or saves with callbacks: `pluck`, `ids`, `count`/`sum`/`minimum`/other calculations, `exists?`, `update_all`, `delete_all`, `insert_all`, `update_columns`, `delete`, `touch` and raw SQL on
+  unscoped relations are not covered.
+- `Models::Organization` is keyed by its `subdomain` string (lowercase DNS label, also a check
+  constraint) and is not organization-scoped.
+
 ## Database
 
 `Application::Database` reads `config/database.yml` (ERB, then YAML with aliases; the `default`
-key is dropped). Each environment names its databases (three-tier format; a flat block becomes
-`primary`); the first is the primary, used by `ActiveRecord::Base`. Other databases are reached via
-an abstract model calling `connects_to(database: {writing: Application.database.db_config(:name)})`
+key is dropped). Each environment names its databases by identifier: the database name without its
+environment (`inventory` => `inventory_development`; a flat block becomes `primary`). The first is
+the primary, used by `ActiveRecord::Base`. Other databases are reached via an abstract model calling
+`connects_to(database: {writing: Application.database.db_config(:name)})`
 (docs/decisions.md: Multiple databases per environment).
 
-Per database of the current env: `DATABASE_URL` (primary) or `<NAME>_DATABASE_URL` is merged in
-and required in production; migrations live in `db/migrate` or `db/<name>_migrate`
-(`migrations_paths` overrides); the schema is `db/schema.rb` or `db/<name>_schema.rb`.
+Per database of the current env: `DATABASE_URL` (primary) or `<IDENTIFIER>_DATABASE_URL` is merged in
+and required in production. Files: `db/migrate/<identifier>.rb`, `db/schemas/<identifier>.rb`,
+`db/seeds/<identifier>.rb` (`Database::FOLDERS`, `file_path(kind, name)`); no `migrations_paths`.
 
-API: `names`, `primary_name`, `configuration(name)`, `db_config(name)`, `migrations_path(name)`,
-`schema_path(name)`, `with_pool(name) { |pool| }` (temporarily points `ActiveRecord::Base` at that
-database; bin/db and test setup only), `load_schema!(name)`, `needs_migration?(name)`,
-`available?` (every connected pool). `name` defaults to the primary.
+`Application::MigrationFile` evaluates the migration file in an anonymous module (exactly one
+`ActiveRecord::Migration` subclass) and runs it in a transaction (unless `disable_ddl_transaction!`).
+Its SHA1 is stored as `migration_sha1` in `ar_internal_metadata`: `up!` runs only when the stored SHA1
+differs, `down!` reverts once. The schema dump's first line is `# migration_sha1: <sha1>`; loading it
+records that SHA1, and `dump_schema!` also stores the schema file's SHA1 (`schema_up_to_date?`)
+(docs/decisions.md: One migration file per database identifier).
 
-`bin/db` wraps `ActiveRecord::Tasks::DatabaseTasks` (configured by `Database#configure_tasks!`)
-and acts on every database, or one with `--database NAME`. In test, `bin/db migrate` loads the
-schemas instead of running migrations, and the test helper loads each schema automatically when
-it is behind. Each test runs inside one rolled-back transaction per connected database.
+API: `names`, `primary_name`, `configuration(name)`, `db_config(name)`, `file_path(kind, name)`,
+`schema_path(name)`, `migration_file(name)`, `migrate!`, `rollback!`, `migration_status`, `seed!`,
+`load_schema!(name)`, `dump_schema!(name, path:)`, `schema_up_to_date?(name)`,
+`with_pool(name) { |pool| }` (yields `ActiveRecord::Base`'s own pool when it already points at that
+database, else temporarily points it there; bin/db and test setup only), `available?` (every
+connected pool). `name` defaults to the primary.
+
+`bin/db COMMAND IDENTIFIER...` requires at least one identifier (unknown ones abort listing the valid
+ones). In test, `prepare` loads the schemas instead of running migrations, and the test helper loads
+each schema automatically when it is behind. Each test runs inside one rolled-back transaction per
+connected database. `db/example_migration.rb` is never run by `bin/db`; `test/db/example_migration_test.rb`
+runs it up and down.
 
 ## Tests
 

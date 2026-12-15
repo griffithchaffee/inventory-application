@@ -17,6 +17,7 @@ $stdout.puts(
         bin/dev
         PORT=3000 bin/dev
         curl localhost:9292/health
+        curl http://acme.localhost:9292/    # organization acme (created by bin/db seed inventory)
         APP_ENV=test bin/console
         bin/routes
         bin/routes users#
@@ -33,26 +34,28 @@ $stdout.puts(
         bin/check
         bundle exec rubocop -a lib/application.rb
 
-    DATABASE (every database in config/database.yml unless --database NAME is given)
-      bin/db create | drop            Create or drop the databases
-      bin/db migrate                  Run pending migrations and dump the schema
-      bin/db rollback [N]             Roll back N migrations (needs --database with several databases; not in test)
-      bin/db status                   Show migration status
-      bin/db seed                     Load db/seeds.rb, if present
-      bin/db reset                    Drop, create, load the schema and seed (no seed in test)
-      bin/db prepare                  Create missing databases, load the schema where it is behind
-      bin/db new_migration NAME       Generate a migration (NAME in snake_case)
+    DATABASE (IDENTIFIER is a key of config/database.yml, e.g. inventory; at least one is required)
+      bin/db create | drop ID...      Create or drop the databases
+      bin/db migrate ID...            Run db/migrate/ID.rb if changed, then dump db/schemas/ID.rb
+      bin/db rollback ID...           Revert the migration once (not in test)
+      bin/db schema ID...             Dump the schema without migrating
+      bin/db status ID...             Show the migration as applied, pending or missing
+      bin/db seed ID...               Load db/seeds/ID.rb, if present
+      bin/db reset ID...              Drop, create, load the schema and seed (no seed in test)
+      bin/db prepare ID...            Create if missing, then migrate (test: load the schema where changed)
+      bin/db new_migration ID         Replace db/migrate/ID.rb with an empty migration (refused while pending)
 
-        bin/db migrate
-        bin/db status
-        bin/db rollback 2
-        bin/db new_migration create_items
-        APP_ENV=test bin/db reset
+        bin/db migrate inventory
+        bin/db status inventory
+        bin/db new_migration inventory
+        APP_ENV=test bin/db reset inventory
 
     ENVIRONMENT
       APP_ENV selects the environment: development (default), test, production.
       Every variable the app reads is listed with its default in config/.env.example;
       put local overrides in config/.env.local (gitignored).
+      APP_DOMAIN (default localhost) is the domain organizations are served under:
+      <subdomain>.APP_DOMAIN, e.g. http://acme.localhost:9292; the bare domain has no organization.
 
         APP_LOG_LEVEL=debug bin/dev
 

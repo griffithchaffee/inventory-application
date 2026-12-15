@@ -83,6 +83,23 @@ def increment!(**params)
 
 REST action names: `index new show edit create update destroy` (`action: :index`, ... in `define_controller_routes`).
 
+## Organization-owned data
+
+Tables shared by all organizations (decisions.md: Shared tables keyed by organization subdomain):
+
+- Table: `organization_subdomain` as `string`, `null: false`; a foreign key to `organizations.subdomain`
+  with `on_update: :cascade` (a rename follows through); every index leads with `organization_subdomain`
+  (unique indexes included: `t.index([:organization_subdomain, :sku], unique: true)`).
+  `test/db/organization_tables_test.rb` checks every table that has the column.
+- Model: inherit `Models::OrganizationRecord`, which scopes queries, fills `organization_subdomain` and
+  checks every row. Queries without a current organization raise `OrganizationScopeError`.
+- Current organization: always `Current.set(organization: organization) { }`, never assign
+  (the block restores the previous value; the router also resets it after each request). Requests get
+  it from the route block; tests use `with_organization { |organization| }` from `TestCase`.
+- Admin reports and data migrations that span organizations: `OrganizationRecord.allow_cross_organization_queries { }`.
+  There is no global switch. Keep `pluck`, `ids`, `count`/`sum`/`minimum`/other calculations, `exists?`, `update_all`, `delete_all`, `insert_all`, `update_columns`, `delete`, `touch` and raw SQL inside the default scope: the guard does
+  not see them. A `select` must include `organization_subdomain` (the guard raises otherwise).
+
 ## Tests
 
 - Path mirrors source: `lib/application/version.rb` → `test/lib/application/version_test.rb`;
@@ -91,5 +108,7 @@ REST action names: `index new show edit create update destroy` (`action: :index`
 - `module Application` + `class XTest < TestCase` (`RequestTestCase` for rack-test).
 - Helpers on `TestCase`: `with_singleton_method(obj, :name, -> { value }) { }` (Minitest 6
   removed `#stub`), `with_env(KEY: "v") { }` (nil unsets), `with_config(key: v) { }`, `in_tmpdir { |dir| }`.
+- Organization-owned models: wrap in `with_organization("acme") { |organization| }` (creates it inside
+  the test transaction, sets `Current`).
 - Throwaway Roda apps (`Class.new(Roda) { plugin(...) }`) for plugin tests.
 - Assertions use parens: `assert_equal(expected, actual)`.

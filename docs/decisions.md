@@ -17,7 +17,7 @@ do not propose these again without new information), **Revisit if** (when reopen
 - Why: committed, non-secret per-environment defaults plus private per-machine overrides; test
   results cannot depend on a developer's `.env.local`.
 - Rejected: one gitignored `.env` (no shared defaults).
-- Never put secrets in `.env` or `.env.<env>`. `<NAME>_DATABASE_URL` is built from a database name,
+- Never put secrets in `.env` or `.env.<env>`. `<IDENTIFIER>_DATABASE_URL` is built from a database identifier,
   so the env test cannot see it; it is documented as a comment in `.env.example`.
 
 ## Route file → controller → one action class per route
@@ -57,19 +57,57 @@ do not propose these again without new information), **Revisit if** (when reopen
 - Two routes that differ only by param type cannot coexist; give them different static segments.
 
 ## Multiple databases per environment
-- Rule: `config/database.yml` is environment → database name → settings (a flat block is a single
-  `primary`). The first database is primary (`ActiveRecord::Base`). Others are reached through an
-  abstract model in `app/models/` calling `connects_to(database: {writing:
-  Application.database.db_config(:name)})`: pass the config object, never a symbol. Rails naming per
-  database: `DATABASE_URL`/`<NAME>_DATABASE_URL` (required in production), `db/migrate`/
-  `db/<name>_migrate`, `db/schema.rb`/`db/<name>_schema.rb`. `bin/db` acts on every database or one
-  with `--database NAME` (`rollback` requires it when there are several). Configurations are assigned
-  in `lib/gems/active_record.rb`, before Zeitwerk eager loads `app/`.
+- Rule: `config/database.yml` is environment → database identifier → settings (the identifier is the
+  database name without its environment; a flat block is a single `primary`). The first database is
+  primary (`ActiveRecord::Base`). Others are reached through an abstract model in `app/models/` calling
+  `connects_to(database: {writing: Application.database.db_config(:name)})`: pass the config object,
+  never a symbol. `DATABASE_URL`/`<IDENTIFIER>_DATABASE_URL` (required in production). `bin/db` always
+  takes explicit identifiers (see One migration file per database identifier). Configurations are
+  assigned in `lib/gems/active_record.rb`, before Zeitwerk eager loads `app/`.
 - Why: ActiveRecord supports several databases, but its defaults key off `RAILS_ENV`/`RACK_ENV` and
   Rails rake tasks, which this app does not use; symbols resolve against `RAILS_ENV`, not `APP_ENV`.
-- Rejected: Rails rake tasks; symbol-based `connects_to`.
+- Rejected: Rails rake tasks; symbol-based `connects_to`; a database named `primary`.
 - Tests wrap each test in one rolled-back transaction per connected pool; `/health` is unavailable if
   any connected database fails `SELECT 1`.
+
+## One migration file per database identifier
+- Rule: each database has exactly one file per folder: `db/migrate/<identifier>.rb` (the one current
+  migration), `db/schemas/<identifier>.rb` (dump, first line `# migration_sha1: <sha1>`) and
+  `db/seeds/<identifier>.rb`. `Application::MigrationFile` stores the migration's SHA1 in
+  `ar_internal_metadata`; `up!` runs only when it differs (editing the file makes it pending again),
+  `down!` reverts once. Loading a schema records its header SHA1. Every `bin/db` command takes
+  identifiers (no default, no `--database`) and uses the same `db/<folder>/<identifier>.rb` lookup;
+  another database is added with a `database.yml` block.
+- Why: most migrations never need replaying; the schema file is the source of truth for new databases
+  and tests; a pile of timestamped files only grows.
+- Rejected: Rails timestamped migrations + `schema_migrations` versions (unbounded history, rollback N
+  across files); re-running the file on every migrate (not idempotent); tracking by file mtime (changes
+  on checkout); Rails naming `db/schema.rb`/`db/<name>_schema.rb`/`db/<name>_migrate` (scattered,
+  primary named differently).
+- Caveat: a database that missed a migration file cannot replay it later, so deploy each migration
+  before replacing it.
+
+## Shared tables keyed by organization subdomain
+- Rule: all organizations share one database and its tables. `organizations` has the string primary key
+  `subdomain` (lowercase DNS label, check constraint); organization-owned tables have
+  `organization_subdomain` (NOT NULL, foreign key to `organizations.subdomain` with `on_update: :cascade`,
+  every index leading with it; `test/db/organization_tables_test.rb`) and their models inherit
+  `Models::OrganizationRecord`. Its default scope filters to `Current.organization` and raises
+  `OrganizationScopeError` without one; `after_find`/`before_save`/`before_destroy` raise when a row belongs to another
+  organization. `Current` is set only with `Current.set(...) { }`. `OrganizationRecord.allow_cross_organization_queries { }`
+  lifts scope and checks for a block on one thread; there is no global switch. Requests take the
+  organization from `<subdomain>.APP_DOMAIN`.
+- Why: one database, one connection pool and one migration for every organization (Puma threads share
+  the pool); subdomain keys make SQL readable (`WHERE organization_subdomain = 'acme'`); renames are
+  rare and cascade through the foreign keys; the result guard turns a missed scope into an error
+  instead of a leak.
+- Rejected: a database per organization (connections and migrations grow with organizations, a pool
+  per tenant); a schema per organization (catalog size, `search_path` leaks across pooled
+  connections); integer organization ids (less readable SQL); PostgreSQL row-level security (needs a
+  non-superuser app role and a per-transaction setting, too complicated; the result guard is
+  enough); a global cross-organization switch (would leak across threads).
+- Caveat: the guard only sees records ActiveRecord instantiates or saves with callbacks; `pluck`, `ids`, `count`/`sum`/`minimum`/other calculations, `exists?`, `update_all`, `delete_all`, `insert_all`, `update_columns`, `delete`, `touch` and raw SQL
+  on unscoped relations bypass it. A row loaded without `organization_subdomain` raises (fails closed).
 
 ## RuboCop as formatter and style checker
 - Rule: RuboCop with `DisabledByDefault: true` (`.rubocop.yml`): the Layout department plus only cops

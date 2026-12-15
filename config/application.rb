@@ -11,4 +11,6 @@ Application.config.tap do |config|
     SecureRandom.hex(64)
   }
   config.show_backtraces = env.development?
+  # Organizations are served from <subdomain>.<domain>; the bare domain has no organization.
+  config.domain = env.production? ? ENV.fetch("APP_DOMAIN") : ENV.fetch("APP_DOMAIN", "localhost")
 end
